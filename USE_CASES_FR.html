@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XPv4 — cas d’usage</title>
+  <style>
+    :root { --ink:#17324d; --muted:#5b7182; --line:#d8e3eb; --bg:#f6f9fb; --blue:#0077b6; --teal:#168c83; --gold:#b7791f; --red:#b43b4b; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif; }
+    main { max-width:1180px; margin:0 auto; padding:34px 20px 70px; }
+    h1 { margin:0 0 8px; font-size:clamp(2rem,4vw,3.5rem); line-height:1.05; letter-spacing:-.04em; }
+    h2 { margin-top:42px; padding-bottom:8px; border-bottom:2px solid var(--line); }
+    h3 { margin-bottom:6px; }
+    p.lead { max-width:850px; font-size:1.15rem; color:var(--muted); }
+    .meta { color:var(--muted); font-size:.9rem; }
+    .hero { background:linear-gradient(135deg,#eaf6fb,#eefaf7); border:1px solid #c9e4ed; border-radius:18px; padding:28px; box-shadow:0 12px 30px #17324d10; }
+    .hero strong { color:var(--blue); }
+    .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:22px 0; }
+    .metric { background:white; border:1px solid var(--line); border-radius:12px; padding:16px; }
+    .metric b { display:block; font-size:1.55rem; color:var(--blue); }
+    .metric span { color:var(--muted); font-size:.9rem; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px; }
+    .card { background:white; border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 4px 14px #17324d08; }
+    .card h3 { margin-top:0; }
+    .tag { display:inline-block; border-radius:999px; padding:3px 9px; font-size:.78rem; font-weight:700; margin-bottom:8px; }
+    .ready { background:#dff5ed; color:#126b5e; }
+    .exp { background:#fff1cf; color:#8a5a0a; }
+    .road { background:#fbe0e4; color:#9a2739; }
+    .card p:last-child { margin-bottom:0; }
+    table { width:100%; border-collapse:collapse; background:white; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+    th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { background:#edf5f8; }
+    tr:last-child td { border-bottom:0; }
+    code,pre { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+    code { background:#eef3f6; padding:2px 5px; border-radius:5px; }
+    pre { background:#102a43; color:#edf7fb; border-radius:10px; padding:16px; overflow:auto; }
+    .flow { background:#102a43; color:#e6f4f8; border-radius:14px; padding:20px; font-family:ui-monospace,monospace; white-space:pre; overflow:auto; }
+    .callout { border-left:5px solid var(--blue); background:#edf8fc; padding:14px 18px; border-radius:8px; }
+    .warning { border-left-color:var(--gold); background:#fff8e7; }
+    .not { border-left-color:var(--red); background:#fff0f2; }
+    ul { padding-left:22px; }
+    a { color:var(--blue); font-weight:650; }
+    .footer { margin-top:42px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); }
+    @media (max-width:650px) { main { padding:20px 12px 45px; } th,td { padding:8px; font-size:.9rem; } }
+  </style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="meta">XPv4 D=128 · catalogue produit/recherche · 10 décembre 2026</div>
+    <h1>Cas d’usage, démos et feuille de route</h1>
+    <p class="lead">Ce projet est un <strong>moteur de recherche branch-and-bound sur une hiérarchie de blocs d’un hypercube</strong>. Il retrouve rapidement un maximum de score linéaire avec des bornes contrôlables. L’instance actuelle est cependant séparable : son ground state et sa thermodynamique peuvent aussi se calculer directement.</p>
+    <div class="metrics">
+      <div class="metric"><b>42278</b><span>état fondamental baseline</span></div>
+      <div class="metric"><b>7 / 65 536</b><span>chunks ouverts</span></div>
+      <div class="metric"><b>0</b><span>violation de borne observée</span></div>
+      <div class="metric"><b>~2,35 ms</b><span>requête XPv4 hors index</span></div>
+    </div>
+    <p><a href="USE_CASES_FR.md">Lire la version Markdown complète →</a> · <a href="ANALYSIS_FR.md">Voir l’audit expérimental →</a> · <a href="results/analysis.html">Voir les résultats →</a> · <a href="results/dashboard.html">Ouvrir le dashboard V2 →</a></p>
+  </section>
+
+  <h2>Carte de maturité</h2>
+  <div class="grid">
+    <article class="card"><span class="tag ready">PRÊT POUR DÉMO</span><h3>UC-01 · Ground state</h3><p>Trouver l’état d’énergie minimale et comparer à la référence brute force.</p><p><b>XPv4 :</b> <code>./run.sh</code><br><b>Exact spécialisé :</b> <code>./xp_quantum_d128 --exact</code></p></article>
+    <article class="card"><span class="tag ready">BREAKTHROUGH</span><h3>UC-01 bis · O(NQ)</h3><p>Pour le modèle diagonal actuel, calcul exact sans index ni allocation de ~180 MiB.</p><p><b>Commande :</b> <code>ALGORITHM=exact ./xp_quantum_d128</code></p></article>
+    <article class="card"><span class="tag ready">PRÊT BENCHMARK</span><h3>UC-02 · Comparaison</h3><p>Mesurer indexation, brute force, XPv4, taux de pruning et coût amorti.</p><p><b>Commande :</b> <code>python3 tools/run_experiments.py --group baseline</code></p></article>
+    <article class="card"><span class="tag ready">PRÊT AUDIT</span><h3>UC-03 · Bounds</h3><p>Vérifier qu’aucun bloc élagué ne contenait un meilleur score.</p><p><b>Commande :</b> <code>python3 tools/oracle.py --check-bounds</code></p></article>
+    <article class="card"><span class="tag exp">V2 EXPÉRIMENTAL</span><h3>UC-04 · Index réutilisable</h3><p>Construire une fois, interroger avec beaucoup de vecteurs <code>Q</code>, avec temps et mémoire séparés.</p><p><b>Commande :</b> <code>make multiquery</code> · <b>JSON :</b> <code>results/multiquery.json</code></p></article>
+    <article class="card"><span class="tag ready">EXACT POUR CE MODÈLE</span><h3>UC-05 · Thermodynamique</h3><p>Calculer exactement <code>F</code>, <code>&lt;E&gt;</code> et <code>S</code> avec l’oracle factorisé.</p><p><b>Commande :</b> <code>python3 tools/oracle.py --beta 2 --json</code></p></article>
+    <article class="card"><span class="tag exp">APPROXIMATIF</span><h3>UC-06 · Gibbs par blocs</h3><p>Estimer la thermodynamique sans ouvrir tous les états. L’erreur baseline est mesurée, pas cachée.</p><p><b>Baseline :</b> <code>dF=0.314970</code></p></article>
+    <article class="card"><span class="tag ready">PÉDAGOGIE</span><h3>UC-07 · Atelier</h3><p>Montrer la différence entre optimum certifié et distribution approximée.</p><p><b>Support :</b> <code>results/plots.svg</code></p></article>
+    <article class="card"><span class="tag ready">RÉGRESSION</span><h3>UC-08 · CI scientifique</h3><p>Détecter une dérive de résultat, de bounds, de mémoire ou de performance.</p><p><b>Suite :</b> oracle + build + expériences.</p></article>
+    <article class="card"><span class="tag exp">NON FACTORISABLE</span><h3>UC-10 · Ising couplé</h3><p>Tester <code>h_i</code> et <code>J_ij</code> avec brute force, pruning et bracket thermodynamique.</p><p><b>Commande :</b> <code>python3 tools/run_ising_experiments.py</code></p></article>
+  </div>
+
+  <h2>Ce que l’outil fait réellement</h2>
+  <div class="flow">h / Q
+  │
+  ├── 2^20 sommets K_k de l’hypercube
+  ├── 4 096 pages × 256 états
+  ├── 65 536 chunks × 16 états
+  ├── bornes box / boule
+  ├── top-8 pages pour initialiser l’incumbent
+  ├── élagage page/chunk
+  └── score exact sur les blocs ouverts
+
+résultat : argmax, énergie, chunks ouverts, estimation Gibbs</div>
+  <p>Dans le layout actuel, le <em>box bound</em> est exactement le maximum du bloc : les bits bas sont libres et les bits hauts sont fixés. Les campagnes ont trouvé zéro violation sur les pages et chunks testés.</p>
+
+  <h2>Commandes de démo</h2>
+  <pre>make clean && make
+./run.sh
+BETA=5 DP=2 DC=1 ./xp_quantum_d128
+
+# oracle analytique indépendant
+python3 tools/oracle.py --check-bounds
+python3 tools/oracle.py --beta 2 --json
+
+# laboratoire instrumenté
+gcc -O3 -march=native -std=gnu11 -Wall -Wextra \
+  experiments/xp_lab.c -o build/xp_lab -lm
+VERIFY=1 NOBRUTE=0 ./build/xp_lab
+
+# campagnes et rapport
+python3 tools/run_experiments.py --group baseline beta margins
+python3 tools/run_ising_experiments.py
+python3 tools/analyze_results.py
+make multiquery
+make dashboard</pre>
+
+  <h2>Scénarios utilisateurs</h2>
+  <div class="grid">
+    <article class="card"><h3>🔬 Chercheur en optimisation</h3><p><b>Question :</b> « Ma borne élimine-t-elle des sous-problèmes sans perdre l’optimum ? »</p><ol><li>injecter ou générer une instance ;</li><li>activer <code>VERIFY=1</code> ;</li><li>comparer <code>hit_analytic</code>, <code>bound_viol</code> et <code>states_scanned</code> ;</li><li>augmenter la taille jusqu’à rendre la brute force impraticable.</li></ol><p><b>Succès :</b> zéro violation et résultat certifié.</p></article>
+    <article class="card"><h3>⚙️ Ingénieur multi-requêtes</h3><p><b>Question :</b> « Puis-je amortir la construction de l’index ? »</p><p>Construire l’index une fois, envoyer plusieurs vecteurs <code>Q</code>, et comparer coût brut, requête, moyenne amortie et break-even.</p><p><b>Implémenté :</b> <code>xp_index_build()</code>, <code>xp_index_query()</code>, batch JSON ; la persistance/mmap reste à faire.</p></article>
+    <article class="card"><h3>🎓 Enseignant</h3><p><b>Question :</b> « Comment rendre visible le branch-and-bound ? »</p><p>Faire varier <code>DP</code> et <code>DC</code>, afficher les chunks ouverts, puis comparer le ground state exact avec <code>F</code>, <code>&lt;E&gt;</code> et <code>S</code>.</p><p><b>Message :</b> optimiser exactement ne rend pas automatiquement la thermodynamique exacte.</p></article>
+    <article class="card"><h3>🧰 Mainteneur</h3><p><b>Question :</b> « Une modification a-t-elle cassé le projet ? »</p><p>Lancer l’oracle, le build, <code>./run.sh</code>, les sanitizers puis régénérer le rapport.</p><p><b>Critères :</b> argument correct, zéro violation, dérive numérique dans la tolérance.</p></article>
+  </div>
+
+  <h2>Repères numériques</h2>
+  <table>
+    <thead><tr><th>Question</th><th>Réponse observée</th><th>Interprétation</th></tr></thead>
+    <tbody>
+      <tr><td>Le ground state est-il retrouvé ?</td><td><b>64/64</b> graines instrumentées, baseline identique</td><td>Correct pour les campagnes effectuées</td></tr>
+      <tr><td>Le bound est-il violé ?</td><td><b>0</b> sur le baseline exhaustivement vérifié</td><td>Bound admissible dans cette géométrie</td></tr>
+      <tr><td>La thermodynamique MF est-elle exacte ?</td><td><b>Non</b> : <code>dF=0.314970</code> au baseline</td><td>Approximation par centroïde</td></tr>
+      <tr><td>Peut-on la rendre exacte ici ?</td><td><b>Oui</b> : oracle factorisé, erreur ~<code>1e-7</code></td><td>Propriété du modèle diagonal séparable</td></tr>
+      <tr><td>Le lancement complet est-il plus rapide ?</td><td><b>Non garanti</b> : index ~386 ms, requête ~2,35 ms</td><td>Le gain est surtout multi-requêtes</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout warning"><b>Point de vigilance :</b> le C de production rejette maintenant <code>BETA&lt;=0</code>, les valeurs non finies et les marges négatives. Le laboratoire conserve des entrées adversariales pour mesurer les échecs ; elles ne constituent pas un mode certifié.</div>
+  <div class="callout not"><b>À ne pas revendiquer :</b> ce dépôt n’est pas encore un simulateur quantique général, un solveur moléculaire, une preuve de performance hardware ou un solveur combinatoire générique.</div>
+
+  <h2>Feuille de route</h2>
+  <table>
+    <thead><tr><th>Phase</th><th>Actions</th><th>Pourquoi</th></tr></thead>
+    <tbody>
+      <tr><td><b>P0</b><br>stabiliser</td><td>✅ Entrées validées, <code>beta&gt;0</code>, modes exact/XPv4 séparés, oracle et smoke tests en CI.</td><td>Rendre les résultats sûrs et communicables.</td></tr>
+      <tr><td><b>P1</b><br>réutiliser</td><td>✅ API <code>build_index()</code>/<code>query()</code>, batch de <code>Q</code>, métriques par requête et amortissement ; ☐ index persisté.</td><td>Transformer le benchmark en outil utile.</td></tr>
+      <tr><td><b>P2</b><br>généraliser</td><td>✅ couplages Ising et brute oracle ; ☐ contraintes, vecteurs non hypercubiques et bornes spécialisées.</td><td>Tester la vraie valeur de XPv4.</td></tr>
+      <tr><td><b>P3</b><br>certifier Gibbs</td><td>Publier <code>F_lo</code>/<code>F_hi</code>, arrêter selon la largeur du bracket, ouvrir adaptativement.</td><td>Remplacer une estimation unique par une garantie contrôlée.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Décision rapide</h2>
+  <table>
+    <thead><tr><th>Votre besoin</th><th>Utiliser</th><th>Éviter</th></tr></thead>
+    <tbody>
+      <tr><td>Ground state actuel</td><td><code>tools/oracle.py</code> ou <code>./run.sh</code></td><td>Présenter XPv4 comme nécessaire</td></tr>
+      <tr><td>Démontrer le pruning</td><td><code>experiments/xp_lab.c</code> + rapports</td><td>Extrapoler à tout problème</td></tr>
+      <tr><td>Thermodynamique exacte actuelle</td><td>Oracle factorisé</td><td>Prendre le MF comme vérité</td></tr>
+      <tr><td>Beaucoup de requêtes</td><td>Extraire un index persistant</td><td>Reconstruire l’index à chaque appel</td></tr>
+      <tr><td>Instance générique</td><td>Nouvelle famille non séparable</td><td>Réutiliser les conclusions de l’hypercube sans test</td></tr>
+    </tbody>
+  </table>
+
+  <div class="footer">Artefact basé sur les 255 runs de <code>results/all.jsonl</code> et les sorties V2 <code>results/ising.jsonl</code>/<code>results/multiquery.json</code>. Pour le détail des formules, limites numériques et résultats complets : <a href="ANALYSIS_FR.md">ANALYSIS_FR.md</a> · <a href="results/dashboard.html">dashboard local</a>.</div>
+</main>
+</body>
+</html>

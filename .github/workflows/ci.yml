@@ -1,0 +1,30 @@
+name: build-and-verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run production plus V2 contract tests
+        run: make check
+      - name: Run ASan and UBSan on production and V2 code
+        run: make sanitize
+      - name: Verify the independent diagonal oracle and all bounds
+        run: python3 tools/oracle.py --check-bounds --full-bounds
+      - name: Run reusable-index JSON benchmark
+        run: make multiquery
+      - name: Run certified non-separable Ising smoke benchmark
+        run: make ising
+      - name: Run the compact Ising campaign and regenerate reports
+        run: |
+          python3 tools/run_ising_experiments.py --quick
+          python3 tools/analyze_results.py
+          python3 tools/build_dashboard.py
+      - name: Check Python sources and whitespace
+        run: |
+          python3 -m py_compile tools/*.py tests/*.py
+          git diff --check

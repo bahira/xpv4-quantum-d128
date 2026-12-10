@@ -1,0 +1,4 @@
+_label,beta,build_ms,verify_ms,brute_ms,xp_ms,bf_arg,xp_arg,F_exact,F_mf,dF_mf,dF_exact_rw,chunks_open,ball_lt_box,max_box_gap
+lab default,2,396.67,318.35,298.877,2.587,42278,42278,-20.9715788007,-20.6566088083,0.314969992356,1.44575025729e-07,7,0,0
+original default,2.0,399.5,,278.8,2.4,42278,42278,,,0.31497,,7,,
+original default (repeat),2.0,400.9,,299.9,2.4,42278,42278,,,0.31497,,7,,

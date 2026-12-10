@@ -1,3 +1,8 @@
 xp_quantum_d128
 xp_quantum_d128.exe
 *.o
+
+# generated experiment binaries and scratch output
+build/
+*.exe
+__pycache__/
