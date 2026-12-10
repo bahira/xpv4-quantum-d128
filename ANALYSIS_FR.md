@@ -4,6 +4,12 @@
 
 Rapport généré à partir de `results/all.jsonl` (255 exécutions enregistrées), de deux campagnes ciblées et du code source actuel. Les temps dépendent de la machine ; les égalités d’arguments, les violations de bornes et les valeurs analytiques sont les résultats importants. Les 4 retours non nuls de la campagne sont des rejets d’entrées invalides attendus.
 
+### Trois niveaux à ne pas confondre
+
+1. **Démonstration analytique** : `ALGORITHM=exact` exploite la séparabilité du Hamiltonien diagonal et résout uniquement ce modèle en `O(NQ)`.
+2. **Benchmark XPv4** : le chemin `ALGORITHM=xpv4` et l’index réutilisable certifient les argmax lorsque leurs bounds admissibles sont valides ; la thermodynamique par blocs reste une approximation sauf bracket explicitement certifié.
+3. **Capacité générale** : l’expérience Ising ajoute des couplages `J_ij` et montre une capacité sur une famille non factorisable, mais quelques instances synthétiques ne démontrent ni une supériorité universelle ni une capacité de résolution quantique générale.
+
 ## 1. Ce que fait réellement le projet
 
 Le code construit les `2^20 = 1 048 576` vecteurs `K_k` d’un hypercube de dimension 20, les stocke dans un tableau de dimension 128 (zéro-padding), puis construit une hiérarchie de blocs :
@@ -73,7 +79,38 @@ La sortie baseline est identique à l’oracle Python à la précision affichée
 
 Ce mode ne remplace pas le benchmark XPv4 : `ALGORITHM=xpv4` reste le chemin de démonstration et de recherche par bornes.
 
-## 5. Exactitude des bounds et du ground state
+## 5. V2 : index réutilisable et amortissement multi-requêtes
+
+`include/xp_index.h` / `src/xp_index.c` extraient une API immutable : construction une fois, copie des vecteurs, puis `xp_index_query` pour une suite de vecteurs `q`. Le benchmark ne mélange pas les coûts : `build_ms` est payé une fois, `query_*` est mesuré par requête, et `amortized_mean_ms` ajoute `build_ms/queries`.
+
+Sur le JSON enregistré : **64** requêtes, construction **149.7377 ms**, moyenne requête **0.504427 ms**, médiane **0.497448 ms**, moyenne amortie **2.844079 ms**, mémoire logique **30.62505 MiB**, certification **64/64** et hits **64/64**.
+
+La référence brute est mesurée sur 4 requêtes : **15.97584 ms/requête**. Le point mort estimé est **9.678348 requêtes** lorsque le coût brut par requête est supérieur au coût indexé ; il s’agit d’une extrapolation de benchmark, pas d’une garantie de performance.
+
+La validation ici porte sur l’hypercube diagonal où `analytic_arg` est connu. L’API est générale pour des vecteurs `int8`, mais ce benchmark ne démontre pas à lui seul l’efficacité sur tous les ensembles de vecteurs ou fonctions de score.
+
+## 6. Breakthrough scientifique : instance Ising non séparable
+
+`experiments/ising_lab.c` ajoute une instance où la solution ne se factorise plus : `E(z)=sum_i h_i z_i + sum_{i<j} J_ij z_i z_j`. Les coefficients de couplage rendent impossible le choix indépendant de chaque bit. La brute force reste utilisée comme oracle pour les tailles expérimentales, tandis que XPv4 utilise une borne intervalle admissible et fournit un bracket thermodynamique `F_lo <= F_exact <= F_hi`.
+
+Le laboratoire ajoute une marge de roundoff calculée à partir de `FLT_EPSILON`, arrondit les upper bounds vers `+inf` et les contributions de centroïde vers `-inf`, puis indique explicitement `bounds_verified`, `ground_certified` et `thermo_certified`. Cela ne transforme pas le benchmark en preuve de précision arbitraire : les coefficients dont la plage de score déborde le `float` sont rejetés.
+
+| cas | NQ | chunks ouverts | brute ms | XPv4 ms | build+XPv4 ms | largeur bracket |
+|---|---:|---:|---:|---:|---:|---:|
+| scaling nq=10 | 10 | 46 | 0.161989 | 0.230648 | 0.242142 | 0.450006 |
+| scaling nq=12 | 12 | 96 | 0.928948 | 0.442114 | 0.486066 | 1.06438 |
+| scaling nq=14 | 14 | 229 | 4.42671 | 0.981482 | 1.19354 | 1.02196 |
+| scaling nq=16 | 16 | 145 | 22.263 | 0.948543 | 2.0872 | 2.00291 |
+| scaling nq=18 | 18 | 820 | 110.864 | 4.10673 | 9.79087 | 2.14913 |
+| scaling nq=20 | 20 | 2471 | 543.691 | 13.6549 | 41.3423 | 2.88294 |
+
+Sur les 15 runs Ising : **15/15** argmax corrects, **15/15** ground states certifiés, **15/15** brackets thermodynamiques certifiés et **0** violation de borne.
+
+Résultat marquant : à NQ=20, la brute force reste exhaustive alors que la requête XPv4 n’ouvre qu’une fraction des chunks ; le gain end-to-end dépend ensuite du coût de construction, qui doit être amorti sur plusieurs requêtes. Les temps exacts sont ceux du JSONL généré et non une constante universelle.
+
+Les modes montrent aussi la limite honnête : un modèle `zero` ouvre tout, un modèle ferromagnétique très dégénéré ouvre presque tout, tandis qu’un modèle aléatoire ouvre une fraction des chunks. La difficulté et la qualité du bracket dépendent fortement de la structure des couplages.
+
+## 7. Exactitude des bounds et du ground state
 
 Sur le baseline instrumenté, les 4 096 pages et 65 536 chunks ont été vérifiés contre leurs états exacts, soit 2 097 152 comparaisons de scores au total : `bound_viol=0`, `bound_viol_f64=0`, `ball_lt_box=0`, `max_box_gap=0`. Les campagnes de modes synthétiques ont également gardé zéro violation.
 
@@ -87,7 +124,7 @@ Le ball bound est redondant ici : Cauchy–Schwarz donne `sum |Q_i| <= ||Q|| sqr
 
 La certification du ground state est réelle pour les marges positives utilisées et les bounds valides. Le C de production rejette maintenant les marges négatives et les `beta` invalides. Le laboratoire conserve des cas adversariaux pour tester les limites ; avec une marge négative, la condition devient permissive dans le mauvais sens (`UB < m_best + |marge|`) et ne doit pas être utilisée en mode certifié.
 
-## 6. Thermodynamique : l’erreur est structurelle, pas un bruit de mesure
+## 8. Thermodynamique : l’erreur est structurelle, pas un bruit de mesure
 
 Au baseline, l’approximation par centroïde donne `dF=0.31497`, `dE=0.7825723`, `dS=2.195085`. Le calcul instrumenté ajoute un reweighting exact des bits libres de chaque bloc, sans modifier la sélection XPv4 : son erreur sur `F` est `dF_exact_rw=1.446e-07` au voisinage de la précision flottante.
 
@@ -107,7 +144,7 @@ Pour `beta>0`, on peut l’expliquer par Jensen : `b exp(beta <s>_B) <= sum_{k i
 
 Sur les 13 valeurs positives testées, les argmax analytiques ont tous été retrouvés ; `max(dF_MF)=1.764483` alors que `max(dF_exact_rw)=1.537e-07`. La thermodynamique originale doit donc être présentée comme **approximate**, jamais comme une certification exacte.
 
-## 7. Campagne multi-graines
+## 9. Campagne multi-graines
 
 `64` graines réellement distinctes ont été testées après réduction modulo `2^64` : **64/64** hits analytiques et aucun retour non-zéro. Ces runs avaient `VERIFY=0` pour tenir la durée ; ils ne constituent donc pas une campagne de validation exhaustive des bounds. Distribution :
 
@@ -121,7 +158,7 @@ Sur les 13 valeurs positives testées, les argmax analytiques ont tous été ret
 
 Les seeds sont surtout utiles pour montrer que l’erreur thermodynamique varie avec le spectre de `h`, alors que l’argmax reste trivialement déterminé bit par bit.
 
-## 8. Marges, géométrie et modes
+## 10. Marges, géométrie et modes
 
 ### Marges `DP/DC`
 
@@ -147,7 +184,7 @@ Les variantes `PAGE∈{64,256,1024,4096}`, `CHUNK∈{4,16,64,256}` et `TOPK∈{1
 
 Pour `HMODE=zero`, tous les scores sont égaux : le test strict `<` ne peut rien élaguer et ouvre 65 536 chunks, comme il doit. `const`/`bimodal` se prêtent à un élagage très agressif ; `onehot` et `expdecay` laissent davantage de dégénérescences et ouvrent presque tout. Le pruning dépend donc fortement de la structure de `h`, pas seulement de `NQ`.
 
-## 9. Mise à l’échelle et compilation
+## 11. Mise à l’échelle et compilation
 
 ### Nombre de qubits
 
@@ -192,7 +229,7 @@ D ne porte aucune information supplémentaire : les dimensions 20..D−1 sont nu
 
 `-Ofast`/`-ffast-math` ont donné un run beaucoup plus rapide sur cette machine, avec le même argument et les mêmes valeurs affichées, mais relâchent les garanties IEEE et peuvent changer les bounds/arrondis. Pour une référence reproductible, conserver `-O3 -march=native` et ne présenter `Ofast` que comme variante de benchmark.
 
-## 10. Robustesse numérique et entrées limites
+## 12. Robustesse numérique et entrées limites
 
 Le C de production valide désormais strictement les entrées : `BETA` fini et strictement positif, `DP/DC` finis et non négatifs, `SEED` entier non signé, et `ALGORITHM` limité à `xpv4` ou `exact`.
 
@@ -205,13 +242,13 @@ Les anciens cas adversariaux ont été conservés dans les résultats historique
 
 Le stress `HSCALE={10^-9,…,10^9}` garde zéro violation dans le chemin FP32 du laboratoire. La vérification auxiliaire mixte FP64 signale toutefois des écarts à très grande échelle : des bounds outward-rounded ou une normalisation des coefficients seront nécessaires pour une certification flottante générale.
 
-## 11. Sanitizers et reproductibilité
+## 13. Sanitizers et reproductibilité
 
 Le build original avec `-fsanitize=address,undefined` a terminé sans rapport ASan/UBSan sur le baseline. Le laboratoire sanitizer couvre également les petits cas dégénérés. Cela ne remplace pas une preuve, mais aucun dépassement/UB n’a été observé dans les cas exercés.
 
 Le mode `run.sh` est exécutable et `./run.sh` fonctionne. Le script d’expériences conserve le correctif modulo `2^64` pour garantir de vraies graines distinctes.
 
-## 12. Ce que je recommande
+## 14. Ce que je recommande
 
 ### Si le but est ce modèle diagonal précis
 
@@ -227,15 +264,20 @@ Le mode `run.sh` est exécutable et `./run.sh` fonctionne. Le script d’expéri
 3. Séparer les modes `GROUND_CERTIFIED`, `THERMO_APPROX` et `THERMO_CERTIFIED`; ne pas mélanger hit exact et approximation Gibbs dans un même chiffre.
 4. Calculer le box bound directement pour cette hiérarchie ; supprimer le ball bound redondant ou le garder comme test de cohérence numérique clairement identifié.
 
-## 13. Fichiers produits
+## 15. Fichiers produits
 
 - `tools/oracle.py` : oracle analytique indépendant ;
 - `experiments/xp_lab.c` : build instrumenté et paramétrable ;
 - `tools/run_experiments.py` : matrice reproductible ;
 - `tools/run_targeted.py` : reproduction des cas limites ciblés ;
+- `tools/run_ising_experiments.py` : matrice Ising et exports JSONL/CSV ;
 - `tools/analyze_results.py` : génération de ce rapport, du résumé JSON et du SVG ;
-- `tests/test_project.py` : smoke tests de contrat ; `.github/workflows/ci.yml` : CI build/sanitize/oracle ;
-- `results/all.jsonl` : 255 exécutions ; `results/*.csv` : extractions par campagne ;
+- `include/xp_index.h` / `src/xp_index.c` : API d’index immutable réutilisable ;
+- `examples/multiqueue_bench.c` : coûts build/requête/amortissement/mémoire en JSON ;
+- `experiments/ising_lab.c` : modèle non séparable, ground state exhaustif et bracket certifié ;
+- `tests/test_project.py` / `tests/test_index.c` : contrats et cas adversariaux ; `.github/workflows/ci.yml` : CI build/sanitize/oracle ;
+- `results/all.jsonl` : 255 exécutions historiques ; `results/*.csv` : extractions par campagne ;
+- `results/multiquery.json`, `results/ising.jsonl`, `results/ising.csv` : sorties V2 reproductibles ;
 - `results/breakthrough.csv` : mesures du chemin exact sans index ;
 - `results/plots.svg` : graphiques sans dépendance NumPy/Matplotlib ;
 - `results/analysis.html` : version navigable du résumé ;
@@ -245,11 +287,11 @@ Commandes minimales de reproduction :
 
 ```bash
 python3 tools/oracle.py --check-bounds --full-bounds
-make clean && make
-make check
-./run.sh
-ALGORITHM=exact ./xp_quantum_d128
-python3 tools/run_experiments.py --group baseline beta margins breakthrough
-python3 tools/run_targeted.py
+make clean && make check
+make multiquery
+make ising
+python3 tools/run_ising_experiments.py --quick
 python3 tools/analyze_results.py
+make dashboard
+make sanitize
 ```

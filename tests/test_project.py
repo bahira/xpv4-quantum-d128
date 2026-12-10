@@ -17,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "xp_quantum_d128"
+MULTI = ROOT / "build" / "multiqueue_bench"
+ISING = ROOT / "build" / "ising_lab"
+INDEX_TEST = ROOT / "build" / "test_index"
 
 
 def run(args=(), env=None, timeout=120):
@@ -80,6 +83,57 @@ def test_exact_fast_path():
            "seed is not reported by exact path")
 
 
+def test_index_contract():
+    expect(INDEX_TEST.exists(), "index contract test was not built")
+    p = subprocess.run([str(INDEX_TEST)], cwd=ROOT, text=True,
+                       capture_output=True, timeout=120)
+    expect(p.returncode == 0, "index contract failed:\n" + p.stderr)
+    expect("index contract: PASS" in p.stdout, "index contract output changed")
+
+
+def test_reusable_index():
+    expect(MULTI.exists(), "multi-query benchmark was not built")
+    p = subprocess.run([str(MULTI), "8", "8"], cwd=ROOT, text=True,
+                       capture_output=True, timeout=120)
+    expect(p.returncode == 0, "reusable index benchmark failed:\n" + p.stderr)
+    data = json.loads(p.stdout)
+    expect(data["hits"] == 8 and data["certified"] == 8,
+           "reusable index lost exact/certified queries")
+    expect(data["brute_hits"] == data["brute_queries"],
+           "reusable index disagrees with brute force")
+    expect(data["memory_bytes"] > 0 and data["query_total_ms"] >= 0,
+           "reusable index metrics missing")
+
+
+def test_ising():
+    expect(ISING.exists(), "ising benchmark was not built")
+    for mode in ("random", "ferro", "zero"):
+        env = os.environ.copy()
+        for key in ("HMODE", "BETA", "DP", "DC", "VERIFY"):
+            env.pop(key, None)
+        env.update({"HMODE": mode, "VERIFY": "1"})
+        p = subprocess.run([str(ISING)], cwd=ROOT, env=env, text=True,
+                           capture_output=True, timeout=120)
+        expect(p.returncode == 0,
+               f"Ising benchmark failed for {mode}:\n" + p.stderr)
+        data = json.loads(p.stdout)
+        expect(data["hit"] == 1 and data["bound_viol"] == 0 and
+               data["bounds_verified"] == 1,
+               f"Ising bound/ground-state failure for {mode}")
+        expect(data["bracket_ok"] == 1 and data["thermo_certified"] == 1 and
+               data["bracket_width"] >= 0,
+               f"Ising thermodynamic bracket is invalid for {mode}")
+    for env_delta, word in (({"BETA": "0"}, "beta"),
+                            ({"DP": "-1"}, "DP"),
+                            ({"HMODE": "invalid"}, "HMODE")):
+        env = os.environ.copy()
+        env.update(env_delta)
+        p = subprocess.run([str(ISING)], cwd=ROOT, env=env, text=True,
+                           capture_output=True, timeout=120)
+        expect(p.returncode != 0 and word in p.stderr,
+               f"invalid Ising input accepted: {env_delta}")
+
+
 def test_cli():
     p = run(["--help"])
     expect(p.returncode == 0 and "ALGORITHM=xpv4|exact" in p.stdout,
@@ -111,6 +165,9 @@ def main():
     test_oracle()
     test_xpv4_baseline()
     test_exact_fast_path()
+    test_index_contract()
+    test_reusable_index()
+    test_ising()
     test_cli()
     test_invalid_inputs()
     print("project tests: PASS")

@@ -75,7 +75,63 @@ The exact path computes the ground state and Gibbs thermodynamics in `O(NQ)`
 without building the ~180 MiB XPv4 index. On the benchmark machine its formula
 phase is about `0.018 ms` and returns the same `arg=42278`, `F`, `<E>` and `S`
 as the independent Python oracle. The default XPv4 path remains available for
-pruning experiments and future non-separable instances.
+pruning experiments and non-separable instances.
+
+## V2 experimental engine
+
+V2 extracts a reusable immutable index in [`include/xp_index.h`](include/xp_index.h)
+and [`src/xp_index.c`](src/xp_index.c). `xp_index_build` copies an `int8` vector
+set once; `xp_index_query` can then be called repeatedly with new finite `float`
+queries. The API returns the argmax, pruning counters, query time and a
+certification flag. Page/chunk box and ball bounds are outward-rounded, and
+negative margins, NaNs and unrepresentable query magnitudes are rejected rather
+than silently treated as certified.
+
+The multi-query benchmark keeps the costs separate and writes JSON to
+`results/multiquery.json`:
+
+```bash
+make multiquery
+# build_ms, query_mean_ms, query_median_ms, amortized_mean_ms,
+# brute_mean_ms, break_even_queries, memory_bytes, hits, certified
+```
+
+A current sandbox run uses 1,048,576 vectors, 64 queries and reports 64/64 exact
+hits and certifications. The index construction is paid once; the reported
+break-even is only an estimate from the four brute-force reference queries.
+The benchmark uses the diagonal hypercube, so it does **not** establish general
+performance for arbitrary vector sets or non-separable scores.
+
+The Ising laboratory is the non-factorisable experiment:
+
+```bash
+make ising
+python3 tools/run_ising_experiments.py       # JSONL + CSV campaign
+python3 tools/run_ising_experiments.py --quick
+```
+
+It evaluates
+`E(z) = sum_i h_i z_i + sum_{i<j} J_ij z_i z_j`, with random fields and pair
+couplings. Brute force is retained as an exhaustive oracle for the experimental
+sizes; XPv4 uses an admissible interval bound. The output separates `hit`,
+`ground_certified`, `F_lo <= F_exact <= F_hi`, `thermo_certified`, bound
+violations, construction time and query time. The campaign currently validates
+15/15 synthetic runs, including NQ=20, with zero reported bound violations.
+This is evidence for this laboratory family, not a proof of universal
+scalability or a claim about a quantum device.
+
+Generate the local, dependency-free dashboard after the campaign:
+
+```bash
+python3 tools/analyze_results.py
+make dashboard
+# open results/dashboard.html
+```
+
+The dashboard embeds the recorded JSON and distinguishes the analytical exact
+path, the XPv4 benchmark and the unproven general capability. `make sanitize`
+now covers the production solver, the reusable index contract test and a small
+Ising laboratory build. `make check` also runs adversarial API/input tests.
 
 Useful checks:
 

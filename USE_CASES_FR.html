@@ -57,7 +57,7 @@
       <div class="metric"><b>0</b><span>violation de borne observée</span></div>
       <div class="metric"><b>~2,35 ms</b><span>requête XPv4 hors index</span></div>
     </div>
-    <p><a href="USE_CASES_FR.md">Lire la version Markdown complète →</a> · <a href="ANALYSIS_FR.md">Voir l’audit expérimental →</a> · <a href="results/analysis.html">Voir les résultats →</a></p>
+    <p><a href="USE_CASES_FR.md">Lire la version Markdown complète →</a> · <a href="ANALYSIS_FR.md">Voir l’audit expérimental →</a> · <a href="results/analysis.html">Voir les résultats →</a> · <a href="results/dashboard.html">Ouvrir le dashboard V2 →</a></p>
   </section>
 
   <h2>Carte de maturité</h2>
@@ -66,11 +66,12 @@
     <article class="card"><span class="tag ready">BREAKTHROUGH</span><h3>UC-01 bis · O(NQ)</h3><p>Pour le modèle diagonal actuel, calcul exact sans index ni allocation de ~180 MiB.</p><p><b>Commande :</b> <code>ALGORITHM=exact ./xp_quantum_d128</code></p></article>
     <article class="card"><span class="tag ready">PRÊT BENCHMARK</span><h3>UC-02 · Comparaison</h3><p>Mesurer indexation, brute force, XPv4, taux de pruning et coût amorti.</p><p><b>Commande :</b> <code>python3 tools/run_experiments.py --group baseline</code></p></article>
     <article class="card"><span class="tag ready">PRÊT AUDIT</span><h3>UC-03 · Bounds</h3><p>Vérifier qu’aucun bloc élagué ne contenait un meilleur score.</p><p><b>Commande :</b> <code>python3 tools/oracle.py --check-bounds</code></p></article>
-    <article class="card"><span class="tag road">PRIORITÉ</span><h3>UC-04 · Index réutilisable</h3><p>Construire une fois, interroger avec beaucoup de vecteurs <code>Q</code>. C’est le vrai cas d’usage produit.</p><p><b>Manque :</b> API et format de persistance.</p></article>
+    <article class="card"><span class="tag exp">V2 EXPÉRIMENTAL</span><h3>UC-04 · Index réutilisable</h3><p>Construire une fois, interroger avec beaucoup de vecteurs <code>Q</code>, avec temps et mémoire séparés.</p><p><b>Commande :</b> <code>make multiquery</code> · <b>JSON :</b> <code>results/multiquery.json</code></p></article>
     <article class="card"><span class="tag ready">EXACT POUR CE MODÈLE</span><h3>UC-05 · Thermodynamique</h3><p>Calculer exactement <code>F</code>, <code>&lt;E&gt;</code> et <code>S</code> avec l’oracle factorisé.</p><p><b>Commande :</b> <code>python3 tools/oracle.py --beta 2 --json</code></p></article>
     <article class="card"><span class="tag exp">APPROXIMATIF</span><h3>UC-06 · Gibbs par blocs</h3><p>Estimer la thermodynamique sans ouvrir tous les états. L’erreur baseline est mesurée, pas cachée.</p><p><b>Baseline :</b> <code>dF=0.314970</code></p></article>
     <article class="card"><span class="tag ready">PÉDAGOGIE</span><h3>UC-07 · Atelier</h3><p>Montrer la différence entre optimum certifié et distribution approximée.</p><p><b>Support :</b> <code>results/plots.svg</code></p></article>
     <article class="card"><span class="tag ready">RÉGRESSION</span><h3>UC-08 · CI scientifique</h3><p>Détecter une dérive de résultat, de bounds, de mémoire ou de performance.</p><p><b>Suite :</b> oracle + build + expériences.</p></article>
+    <article class="card"><span class="tag exp">NON FACTORISABLE</span><h3>UC-10 · Ising couplé</h3><p>Tester <code>h_i</code> et <code>J_ij</code> avec brute force, pruning et bracket thermodynamique.</p><p><b>Commande :</b> <code>python3 tools/run_ising_experiments.py</code></p></article>
   </div>
 
   <h2>Ce que l’outil fait réellement</h2>
@@ -103,12 +104,15 @@ VERIFY=1 NOBRUTE=0 ./build/xp_lab
 
 # campagnes et rapport
 python3 tools/run_experiments.py --group baseline beta margins
-python3 tools/analyze_results.py</pre>
+python3 tools/run_ising_experiments.py
+python3 tools/analyze_results.py
+make multiquery
+make dashboard</pre>
 
   <h2>Scénarios utilisateurs</h2>
   <div class="grid">
     <article class="card"><h3>🔬 Chercheur en optimisation</h3><p><b>Question :</b> « Ma borne élimine-t-elle des sous-problèmes sans perdre l’optimum ? »</p><ol><li>injecter ou générer une instance ;</li><li>activer <code>VERIFY=1</code> ;</li><li>comparer <code>hit_analytic</code>, <code>bound_viol</code> et <code>states_scanned</code> ;</li><li>augmenter la taille jusqu’à rendre la brute force impraticable.</li></ol><p><b>Succès :</b> zéro violation et résultat certifié.</p></article>
-    <article class="card"><h3>⚙️ Ingénieur multi-requêtes</h3><p><b>Question :</b> « Puis-je amortir la construction de 180 MiB ? »</p><p>Construire l’index une fois, envoyer 1, 10, 100 puis 10 000 vecteurs <code>Q</code>, et comparer le coût total avec la brute force.</p><p><b>Prochaine extension :</b> <code>xp_build()</code>, <code>xp_query()</code>, batch et index persisté.</p></article>
+    <article class="card"><h3>⚙️ Ingénieur multi-requêtes</h3><p><b>Question :</b> « Puis-je amortir la construction de l’index ? »</p><p>Construire l’index une fois, envoyer plusieurs vecteurs <code>Q</code>, et comparer coût brut, requête, moyenne amortie et break-even.</p><p><b>Implémenté :</b> <code>xp_index_build()</code>, <code>xp_index_query()</code>, batch JSON ; la persistance/mmap reste à faire.</p></article>
     <article class="card"><h3>🎓 Enseignant</h3><p><b>Question :</b> « Comment rendre visible le branch-and-bound ? »</p><p>Faire varier <code>DP</code> et <code>DC</code>, afficher les chunks ouverts, puis comparer le ground state exact avec <code>F</code>, <code>&lt;E&gt;</code> et <code>S</code>.</p><p><b>Message :</b> optimiser exactement ne rend pas automatiquement la thermodynamique exacte.</p></article>
     <article class="card"><h3>🧰 Mainteneur</h3><p><b>Question :</b> « Une modification a-t-elle cassé le projet ? »</p><p>Lancer l’oracle, le build, <code>./run.sh</code>, les sanitizers puis régénérer le rapport.</p><p><b>Critères :</b> argument correct, zéro violation, dérive numérique dans la tolérance.</p></article>
   </div>
@@ -133,8 +137,8 @@ python3 tools/analyze_results.py</pre>
     <thead><tr><th>Phase</th><th>Actions</th><th>Pourquoi</th></tr></thead>
     <tbody>
       <tr><td><b>P0</b><br>stabiliser</td><td>✅ Entrées validées, <code>beta&gt;0</code>, modes exact/XPv4 séparés, oracle et smoke tests en CI.</td><td>Rendre les résultats sûrs et communicables.</td></tr>
-      <tr><td><b>P1</b><br>réutiliser</td><td>Extraire <code>build_index()</code>/<code>query()</code>, batch de <code>Q</code>, index persisté, métriques par requête.</td><td>Transformer le benchmark en outil utile.</td></tr>
-      <tr><td><b>P2</b><br>généraliser</td><td>Ajouter couplages, contraintes, vecteurs non hypercubiques et scores non séparables.</td><td>Tester la vraie valeur de XPv4.</td></tr>
+      <tr><td><b>P1</b><br>réutiliser</td><td>✅ API <code>build_index()</code>/<code>query()</code>, batch de <code>Q</code>, métriques par requête et amortissement ; ☐ index persisté.</td><td>Transformer le benchmark en outil utile.</td></tr>
+      <tr><td><b>P2</b><br>généraliser</td><td>✅ couplages Ising et brute oracle ; ☐ contraintes, vecteurs non hypercubiques et bornes spécialisées.</td><td>Tester la vraie valeur de XPv4.</td></tr>
       <tr><td><b>P3</b><br>certifier Gibbs</td><td>Publier <code>F_lo</code>/<code>F_hi</code>, arrêter selon la largeur du bracket, ouvrir adaptativement.</td><td>Remplacer une estimation unique par une garantie contrôlée.</td></tr>
     </tbody>
   </table>
@@ -151,7 +155,7 @@ python3 tools/analyze_results.py</pre>
     </tbody>
   </table>
 
-  <div class="footer">Artefact basé sur les 255 runs de <code>results/all.jsonl</code>. Pour le détail des formules, limites numériques et résultats complets : <a href="ANALYSIS_FR.md">ANALYSIS_FR.md</a>.</div>
+  <div class="footer">Artefact basé sur les 255 runs de <code>results/all.jsonl</code> et les sorties V2 <code>results/ising.jsonl</code>/<code>results/multiquery.json</code>. Pour le détail des formules, limites numériques et résultats complets : <a href="ANALYSIS_FR.md">ANALYSIS_FR.md</a> · <a href="results/dashboard.html">dashboard local</a>.</div>
 </main>
 </body>
 </html>

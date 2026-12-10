@@ -3,7 +3,7 @@
 > **Objet de l’artefact :** transformer le prototype en quelque chose de lisible et actionnable : ce que le projet sait faire aujourd’hui, ce qu’on peut démontrer, ce qu’il ne faut pas lui faire dire, et quelles extensions ont le meilleur retour sur effort.
 
 Date de l’audit : 10 décembre 2026
-Référence expérimentale : `ANALYSIS_FR.md`, `results/all.jsonl`
+Référence expérimentale : `ANALYSIS_FR.md`, `results/all.jsonl`, `results/ising.jsonl`, `results/multiquery.json`
 
 ---
 
@@ -18,13 +18,13 @@ Le projet est un **moteur de recherche branch-and-bound sur une hiérarchie de b
 | UC-01 — trouver l’état fondamental | `argmax <Q,K>` / énergie minimale | XPv4 + chemin exact O(NQ) | **Prêt pour démo/recherche** |
 | UC-02 — comparer pruning et brute force | temps, taux de pruning, violations | Instrumenté | **Prêt pour benchmark** |
 | UC-03 — auditer une borne admissible | aucune borne ne doit sous-estimer le maximum | Vérifié sur l’instance | **Prêt pour test de régression** |
-| UC-04 — servir plusieurs requêtes `Q` | réutiliser l’index `K`/blocs | Architecture plausible, API absente | **Extension prioritaire** |
+| UC-04 — servir plusieurs requêtes `Q` | réutiliser l’index `K`/blocs | API C immutable + benchmark JSON | **Expérimental / validé sur hypercube** |
 | UC-05 — calculer une thermodynamique exacte | `F`, `<E>`, `S` | Exact par oracle factorisé pour ce modèle | **Prêt uniquement pour ce modèle** |
 | UC-06 — estimer une thermodynamique par pruning | estimation rapide sur blocs élagués | Disponible, erreur mesurée | **Expérimental / approximatif** |
 | UC-07 — enseigner branch-and-bound et géométrie | visualisation des bornes et blocs | Très bon support pédagogique | **Prêt pour atelier** |
 | UC-08 — benchmark de compilation/mémoire | scaling `NQ`, `D`, flags | Campagne automatisée | **Prêt pour CI/recherche** |
 | UC-09 — optimiser un problème quantique réel | molécules, hardware, VQE, QAOA | Non démontré | **Ne pas revendiquer** |
-| UC-10 — problème combinatoire générique | couplages, contraintes, score non linéaire | Nécessite une nouvelle instance | **Roadmap** |
+| UC-10 — instance Ising non factorisable | champs `h_i`, couplages `J_ij`, brute + bounds + bracket | Laboratoire validé sur tailles exhaustives | **Expérimental, non universel** |
 
 ### Légende
 
@@ -263,51 +263,90 @@ Construire les vecteurs `K` et les blocs une fois, puis interroger l’index ave
 
 Le coût actuel de construction est d’environ 386 ms, alors qu’une requête XPv4 prend environ 2,35 ms. Le seuil d’amortissement approximatif face à une brute force est donc très bas : après quelques requêtes, l’index peut devenir utile, surtout si `K` et les blocs sont persistés.
 
-### État actuel
+### État V2 actuel
 
-L’index est construit dans `main()` et n’existe que pendant le processus. Il n’y a pas encore :
+L’API est maintenant extraite et testée dans :
 
-- de format de sauvegarde ;
-- d’API `build_index()` / `query(Q)` ;
-- de séparation nette entre données statiques et requête ;
-- de batch de vecteurs `Q` ;
-- de gestion de cache ou de mémoire mappée.
+- `include/xp_index.h` / `src/xp_index.c` ;
+- `xp_index_build()` : copie les vecteurs et construit pages/chunks ;
+- `xp_index_query()` : réutilise l’index pour un nouveau `Q` ;
+- `xp_index_free()` et métriques de mémoire/dimension ;
+- `examples/multiqueue_bench.c` : sortie JSON avec construction, requête,
+  amortissement, break-even estimé et mémoire ;
+- `tests/test_index.c` : copie d’entrée, validation stricte, NaN, marge négative
+  et requête hors plage dynamique.
 
-### Design proposé
+Le benchmark de référence utilise 64 requêtes sur l’hypercube, retrouve 64/64
+argmax et marque 64/64 résultats certifiés. La construction est payée une fois
+et le seuil d’amortissement est calculé à partir d’un échantillon brute force.
+L’index n’a pas encore de format persistant ou de `mmap` : il est réutilisable
+dans le processus, pas encore un cache durable.
 
-```c
-Index *xp_build(const int8_t *K, size_t n, int d,
-                unsigned page, unsigned chunk);
-Result xp_query(const Index *index, const float *Q,
-                float dp, float dc);
-void xp_free(Index *index);
-```
-
-### Format d’un résultat
+### Contrat de résultat
 
 ```text
-arg
-score_max
-energy_min
-pages_seen
-chunks_open
-states_scanned
-bound_violations
-query_ms
-certified_ground_state
+arg, score, pages_pruned, chunks_pruned, chunks_open, states_scanned,
+query_ms, certified
 ```
 
-### Démo future
+La certification porte sur l’argmax et les bounds, pas automatiquement sur une
+statistique thermodynamique. Le cas multi-requêtes ne démontre pas une
+performance générale pour des vecteurs non structurés ou un score non linéaire.
 
-Générer 100 vecteurs `Q`, comparer :
+### Démo reproductible
+
+```bash
+make multiquery
+# puis lire results/multiquery.json
+```
+
+Comparer les trois coûts séparés :
 
 1. brute force répétée ;
-2. XPv4 avec index reconstruit à chaque fois ;
-3. XPv4 avec index réutilisé.
-
-C’est l’expérience qui permettra de défendre un vrai gain end-to-end.
+2. XPv4 avec index construit une fois ;
+3. coût amorti `build_ms / queries + query_mean_ms`.
 
 ---
+
+## UC-04 bis — Tester un score non factorisable Ising
+
+### Besoin
+
+Quitter l’instance purement diagonale et tester si les bornes restent utiles quand
+les variables sont couplées :
+
+```text
+E(z) = somme_i h_i z_i + somme_{i<j} J_ij z_i z_j
+z_i = +/-1
+```
+
+Le terme `J_ij` interdit de choisir chaque bit indépendamment. Il n’existe donc
+plus d’oracle factorisé pour le ground state ; le laboratoire conserve la brute
+force comme oracle exhaustif pour les tailles `NQ <= 20` de la campagne.
+
+### Commandes
+
+```bash
+make ising
+python3 tools/run_ising_experiments.py
+python3 tools/analyze_results.py
+make dashboard
+```
+
+### Ce qui est certifié
+
+Chaque run publie `bound_viol`, `ground_certified`, `F_lo`, `F_hi` et
+`thermo_certified`. La campagne enregistrée couvre le scaling `NQ=10..20`, les
+modes random/decoupled/ferro/zero et plusieurs marges. Les 15 runs actuels
+ont tous retrouvé l’argmax exhaustif, vérifié les bounds et produit un bracket
+valide.
+
+### Limite essentielle
+
+Le bound par somme des valeurs absolues des termes libres est générique mais
+potentiellement lâche. Les modes dégénérés (`zero`, ferromagnétique) ouvrent
+presque tout ; le gain observé sur le random Ising n’est pas une garantie pour
+un graphe, des couplages ou une distribution différente.
 
 ## UC-05 — Calculer exactement la thermodynamique du modèle diagonal
 
@@ -431,6 +470,7 @@ thermodynamique exacte.
 
 - `results/plots.svg` ;
 - `results/analysis.html` ;
+- `results/dashboard.html` (dashboard V2 interactif local) ;
 - `ANALYSIS_FR.md` ;
 - `results/margins.csv` ;
 - `results/beta.csv`.
@@ -541,7 +581,7 @@ L’approximation par centroïde est utile pour expérimenter, mais elle n’est
 
 **Succès :** le coût amorti par requête baisse réellement et les résultats restent certifiés.
 
-**État :** cas d’usage prioritaire, mais API à extraire du `main()`.
+**État :** implémenté expérimentalement dans `xp_index.h`, avec benchmark et métriques ; la persistance/mmap reste à faire.
 
 ---
 
@@ -608,19 +648,20 @@ python3 tools/analyze_results.py
 
 ## P1 — Rendre l’index réutilisable
 
-- extraire `build_index()` et `query()` ;
-- ajouter batch de vecteurs `Q` ;
-- mesurer le break-even build amorti ;
-- ajouter un format binaire versionné ou `mmap` ;
-- exposer le taux de pruning et le temps de requête.
+- [x] extraire `build_index()` et `query()` ;
+- [x] ajouter un batch de vecteurs `Q` dans le benchmark ;
+- [x] mesurer le break-even build amorti ;
+- [ ] ajouter un format binaire versionné ou `mmap` ;
+- [x] exposer le taux de pruning, le temps de requête et la mémoire logique.
 
 ## P2 — Tester le vrai intérêt algorithmique
 
-- générer des `K` non hypercubiques ;
-- ajouter des couplages entre variables ;
-- introduire des contraintes ou un score quadratique ;
-- conserver un brute force seulement pour les petites tailles ;
-- comparer box, boule et bornes spécialisées.
+- [ ] générer des `K` non hypercubiques ;
+- [x] ajouter des couplages entre variables dans le laboratoire Ising ;
+- [ ] introduire des contraintes ou un score quadratique plus large ;
+- [x] conserver un brute force seulement pour les petites tailles ;
+- [x] comparer une borne intervalle générique et les validations exhaustives ;
+- [ ] ajouter des bornes spécialisées de graphe pour réduire le gap.
 
 ## P3 — Certifier la thermodynamique générique
 
