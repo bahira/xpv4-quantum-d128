@@ -1,0 +1,10 @@
+_label
+O0
+O2
+O3
+O3_native
+Ofast
+ffast_math
+no_fma
+lto
+generic

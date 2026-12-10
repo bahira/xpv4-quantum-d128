@@ -17,9 +17,12 @@ and is pruned with the exact dual bound
 UB(B) = min( sum_d max(Q_d L_B[d], Q_d U_B[d]),  <Q,mu_B> + |Q| R_B )
 ```
 
-both provably `>= max_k <Q,K_k>`. Pages are scanned by decreasing `UB`, and a
-page/chunk is skipped once `UB <` the best exact score minus a margin, so the
-returned ground state is exactly the brute-force one.
+both provably `>= max_k <Q,K_k>`. The top 8 pages by `UB` seed the initial exact incumbent. The subsequent
+page loop is then traversed in index order (it is not a global decreasing-`UB`
+scan), and a page/chunk is skipped once `UB <` the best exact score minus a
+non-negative margin. For the current hypercube layout, the box bound is the
+exact maximum of each block, so the returned ground state matches the brute
+force result.
 
 ## Measured on this machine (i7-7660U, 2 cores, WSL Ubuntu, gcc 13.3)
 
@@ -35,10 +38,13 @@ exit 0
 - **Ground state exact**: `hits=1/1`, the XPv4 argmin `42278` equals the
   exhaustive one, `E_gs = -20.08964`.
 - **Pruning**: 7 chunk-openings of 65,536 (0.011%), 2.7 ms vs 384.8 ms brute.
-- **0 bound violations** over the 1,024 pages and 65,536 chunks.
+- **0 bound violations** over the 4,096 pages and 65,536 chunks.
 - **Thermodynamics are approximate**: `dF=0.315`, `dE=0.783`, `dS=2.195`. Pruned
   blocks contribute through their centroid `mu` (a mean-field estimate), so the
-  Gibbs sums are close but not exact. Only the ground state is certified exact.
+  Gibbs sums are not exact. Only the ground state is certified by the XPv4
+  pruning path; for this particular diagonal Hamiltonian, an independent
+  factorised closed-form oracle computes the thermodynamics exactly (see
+  `ANALYSIS_FR.md`).
 
 ## Honest limits
 
@@ -61,7 +67,9 @@ gcc -O3 -march=native xp_quantum_d128.c -o xp_quantum_d128 -lm
 BETA=5 ./xp_quantum_d128
 ```
 
-or `./run.sh` / `make run`.
+or `./run.sh` / `make run`. The full French audit and reproducible experiment
+matrix are in [`ANALYSIS_FR.md`](ANALYSIS_FR.md), with raw JSONL/CSV/SVG
+artifacts under `results/`.
 
 ## License
 
