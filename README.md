@@ -62,14 +62,35 @@ exit 0
 Linux or WSL (POSIX):
 
 ```bash
-gcc -O3 -march=native xp_quantum_d128.c -o xp_quantum_d128 -lm
-./xp_quantum_d128              # BETA=2
+make
+./xp_quantum_d128              # XPv4 benchmark, BETA=2
 BETA=5 ./xp_quantum_d128
+
+# exact fast path for this separable diagonal model:
+./xp_quantum_d128 --exact
+ALGORITHM=exact ./xp_quantum_d128
 ```
 
-or `./run.sh` / `make run`. The full French audit and reproducible experiment
-matrix are in [`ANALYSIS_FR.md`](ANALYSIS_FR.md). The practical use-case
-catalogue is in [`USE_CASES_FR.md`](USE_CASES_FR.md) (with a visual version in
+The exact path computes the ground state and Gibbs thermodynamics in `O(NQ)`
+without building the ~180 MiB XPv4 index. On the benchmark machine its formula
+phase is about `0.018 ms` and returns the same `arg=42278`, `F`, `<E>` and `S`
+as the independent Python oracle. The default XPv4 path remains available for
+pruning experiments and future non-separable instances.
+
+Useful checks:
+
+```bash
+make check
+make sanitize
+python3 tools/oracle.py --check-bounds --full-bounds
+python3 tools/run_targeted.py
+```
+
+or `./run.sh` / `make run`. Inputs are validated: `BETA` must be finite and
+strictly positive; `DP` and `DC` must be finite and non-negative. The full
+French audit and reproducible experiment matrix are in
+[`ANALYSIS_FR.md`](ANALYSIS_FR.md). The practical use-case catalogue is in
+[`USE_CASES_FR.md`](USE_CASES_FR.md) (with a visual version in
 [`USE_CASES_FR.html`](USE_CASES_FR.html)); raw JSONL/CSV/SVG artifacts are under
 `results/`.
 

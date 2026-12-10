@@ -3,7 +3,7 @@
  * Same algorithm and data layout as the original, plus:
  *   - compile-time knobs: NQ, DDIM, PAGE, CHUNK, TOPK (-D...)
  *   - runtime knobs (env): SEED, BETA, DP, DC, HSCALE, HMODE, ZEROBITS,
- *                          VERIFY, NOBRUTE, REWEIGHT (label), DUMPH
+ *                          VERIFY, NOBRUTE, DUMPH
  *   - an independent CLOSED-FORM oracle (the Hamiltonian is diagonal, so the
  *     ground state and the whole partition function factorise);
  *   - three Gibbs reweightings of pruned blocks:
@@ -20,6 +20,7 @@
  *   SEED=1 BETA=3 ./build/xp_lab
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -89,13 +90,23 @@ static double log2cosh(double x) {
     double ax = fabs(x);
     return ax + log1p(exp(-2.0 * ax));
 }
+static double entropy_term(double x) {
+    double ax = fabs(x), y = exp(-2.0 * ax);
+    return log1p(y) + (2.0 * ax * y) / (1.0 + y);
+}
 static void jnum(double x) { if (isfinite(x)) printf("%.12g", x); else printf("null"); }
 
 static const char *getstr(const char *k, const char *def) {
     const char *v = getenv(k); return v ? v : def;
 }
 static double getdbl(const char *k, double def) {
-    const char *v = getenv(k); return v ? atof(v) : def;
+    const char *v = getenv(k);
+    if (!v) return def;
+    errno = 0;
+    char *end = NULL;
+    double x = strtod(v, &end);
+    if (errno == ERANGE || end == v || *end != '\0' || !isfinite(x)) return NAN;
+    return x;
 }
 
 static int8_t *K;
@@ -154,7 +165,6 @@ static double fixed_part(uint32_t g, int fbits) {
 
 int main(void) {
     const char *hmode = getstr("HMODE", "gauss");
-    const char *rew   = getstr("REWEIGHT", "mf");
     uint64_t seed0 = strtoull(getstr("SEED", "0x243F6A8885A308D3"), NULL, 0);
     rng    = seed0;
     beta   = (float)getdbl("BETA", 2.0);
@@ -223,17 +233,18 @@ int main(void) {
     double dt_build = now_ms() - tb;
 
     /* ---------- closed-form oracle ---------- */
-    double mx64 = 0, logZ = 0, e_exact = 0;
+    double mx64 = 0, logZ = 0, e_exact = 0, s_exact = 0;
     uint32_t exact_arg = 0;
     for (int i = 0; i < NQ; i++) {
         double qi = (double)Q[i];
+        double x = (double)beta * (double)h[i];
         mx64 += fabs(qi);
         if (qi < 0) exact_arg |= (1u << i);
-        logZ   += log2cosh((double)beta * (double)h[i]);
-        e_exact -= (double)h[i] * tanh((double)beta * (double)h[i]);
+        logZ   += log2cosh(x);
+        e_exact -= (double)h[i] * tanh(x);
+        s_exact += entropy_term(x);
     }
     double f_exact = (beta != 0) ? -logZ / (double)beta : NAN;
-    double s_exact = beta * (e_exact - f_exact);
 
     /* ---------- bound verification ---------- */
     double tv = now_ms();
@@ -382,7 +393,6 @@ int main(void) {
     printf("\"hmode\":\"%s\",", hmode);
     printf("\"hscale\":%.10g,", (double)hscale);
     printf("\"zerobits\":%d,", zerobits);
-    printf("\"reweight\":\"%s\",", rew);
     printf("\"verify\":%d,", verify);
     printf("\"Qn\":%.10g,", (double)Qn);
     printf("\"sum_abs_h\":%.12g,", mx64);

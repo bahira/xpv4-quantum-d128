@@ -1,0 +1,17 @@
+name: build-and-verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run smoke tests
+        run: make check
+      - name: Run sanitizers
+        run: make sanitize
+      - name: Verify the independent oracle
+        run: python3 tools/oracle.py --check-bounds --full-bounds

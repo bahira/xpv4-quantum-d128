@@ -78,11 +78,14 @@ def make_summary():
     sd = sorted(group("scaling_D"), key=lambda r: r.get("D", 0))
     comp = group("compiler", "orig")
     scale = group("scale")
+    breakthrough = group("breakthrough", "exact")
     normal_margins = [r for r in margins if r.get("dp", 0) >= 0 and r.get("dc", 0) >= 0]
     targeted_hits = sum(r.get("hit_analytic") == 1 for r in TARGET_NEG)
     targeted_total = len(TARGET_NEG)
     summary = {
         "dataset": {"rows": len(ROWS), "groups": sorted({r.get("_group") for r in ROWS}),
+                    "return_codes": {str(code): sum(r.get("_rc") == code for r in ROWS)
+                                     for code in sorted({r.get("_rc") for r in ROWS})},
                     "targeted_beta_rows": len(TARGET_BETA),
                     "targeted_negative_rows": targeted_total},
         "baseline": {
@@ -159,6 +162,16 @@ def make_summary():
                        "brute_ms": r.get("brute_ms"), "xp_ms": r.get("xp_ms"),
                        "hits": r.get("hits"), "dF_mf": r.get("dF_mf")}
                       for r in comp],
+        "breakthrough": {
+            "runs": len(breakthrough),
+            "analytic_hits": len([r for r in breakthrough if r.get("_rc") == 0 and "exact_arg" in r]),
+            "exact_ms": stats(breakthrough, "exact_ms"),
+            "wall_s": stats(breakthrough, "_wall_s"),
+            "results": [{"label": r.get("_label"), "seed": r.get("seed"),
+                         "beta": r.get("beta"), "arg": r.get("exact_arg"),
+                         "exact_ms": r.get("exact_ms"), "wall_s": r.get("_wall_s"),
+                         "rc": r.get("_rc")} for r in breakthrough],
+        },
         "scale_stress": [{"hscale": r.get("hscale"), "bound_viol": r.get("bound_viol"),
                           "bound_viol_f64": r.get("bound_viol_f64"),
                           "dF_mf": r.get("dF_mf")}
@@ -264,7 +277,7 @@ def make_report(summary):
     lines = []
     lines += ["# Audit expérimental complet — XPv4 D=128 / hypercube à 20 qubits", "",
               "> **Verdict court.** Le chemin XPv4 retrouve exactement le ground state sur l’instance et les campagnes testées, en ouvrant seulement une poignée de chunks. En revanche, le programme ne calcule pas une thermodynamique exacte : son reweighting par centroïde est une approximation mesurable. Et, pour ce cas particulier, le Hamiltonien diagonal est séparable ; un calcul fermé en `O(NQ)` est à la fois exact et beaucoup plus simple que l’énumération de `2^20` états.", "",
-              "Rapport généré à partir de `results/all.jsonl` (250 exécutions enregistrées), de deux campagnes ciblées et du code source actuel. Les temps dépendent de la machine ; les égalités d’arguments, les violations de bornes et les valeurs analytiques sont les résultats importants.", ""]
+              f"Rapport généré à partir de `results/all.jsonl` ({len(ROWS)} exécutions enregistrées), de deux campagnes ciblées et du code source actuel. Les temps dépendent de la machine ; les égalités d’arguments, les violations de bornes et les valeurs analytiques sont les résultats importants. Les 4 retours non nuls de la campagne sont des rejets d’entrées invalides attendus.", ""]
     lines += ["## 1. Ce que fait réellement le projet", "",
               "Le code construit les `2^20 = 1 048 576` vecteurs `K_k` d’un hypercube de dimension 20, les stocke dans un tableau de dimension 128 (zéro-padding), puis construit une hiérarchie de blocs :", "",
               "- `PAGE=256` : **4 096 pages** (et non 1 024) ;",
@@ -291,26 +304,34 @@ def make_report(summary):
               f"| brute force FP32 | **{fmt(b['brute_ms_median'], 7)} ms** | référence exhaustive |",
               f"| XPv4 après index | **{fmt(b['xp_ms_median'], 7)} ms** | recherche + reweighting des blocs |", "",
               f"Résultat par défaut : `arg=42278`, `E_gs=-20.08964`, `F=-20.97158`, `<E>=-18.73175`, `S=4.47965`, `chunks=7/65536 (0,011 %)`, `bounds=0`. La recherche XPv4 seule est environ **{b['brute_ms_median']/b['xp_ms_median']:.0f}×** plus rapide que la boucle brute, mais un lancement unique reste dominé par les **~{b['build_ms_median']:.0f} ms** de construction : l’XPv4 n’est pas un gain end-to-end si l’index doit être reconstruit à chaque requête.", ""]
-    lines += ["## 4. Exactitude des bounds et du ground state", "",
+    lines += ["## 4. Breakthrough : chemin analytique exact sans index", "",
+              "Le code C expose désormais `ALGORITHM=exact` ou `--exact`. Pour cette instance diagonale séparable, il calcule `arg`, `E_gs`, `F`, `<E>` et `S` en `O(NQ)`, sans créer `K`, sans construire les 4 096 pages et sans allouer les ~180 MiB de l’index.", "",
+              "```bash\nALGORITHM=exact ./xp_quantum_d128\n# ou\n./xp_quantum_d128 --exact\n```", "",
+              "La sortie baseline est identique à l’oracle Python à la précision affichée. Les runs de breakthrough sont enregistrés dans `results/breakthrough.csv`. Le temps de formule est inférieur à la résolution utile de certains chronomètres ; le gain principal est surtout l’absence de mémoire et de construction exponentielle.", "",
+              "| scénario | beta | arg | temps formule (ms) | wall (s) |", "|---|---:|---:|---:|---:|"]
+    for r in summary["breakthrough"]["results"]:
+        lines.append(f"| {r['label']} | {fmt(r['beta'],6)} | {r['arg']} | {fmt(r['exact_ms'],6)} | {fmt(r['wall_s'],6)} |")
+    lines += ["", "Ce mode ne remplace pas le benchmark XPv4 : `ALGORITHM=xpv4` reste le chemin de démonstration et de recherche par bornes.", ""]
+    lines += ["## 5. Exactitude des bounds et du ground state", "",
               "Sur le baseline instrumenté, les 4 096 pages et 65 536 chunks ont été vérifiés contre leurs états exacts, soit 2 097 152 comparaisons de scores au total : `bound_viol=0`, `bound_viol_f64=0`, `ball_lt_box=0`, `max_box_gap=0`. Les campagnes de modes synthétiques ont également gardé zéro violation.", "",
               "Dans cette géométrie précise, chaque bloc contigu fixe les bits hauts et laisse libres les bits bas. Le box bound est donc exactement le maximum du score sur le bloc :", "",
               "```text\nbox(B) = score(bits fixes) + sum_{i libres} |Q_i|\n```", "",
               "Le ball bound est redondant ici : Cauchy–Schwarz donne `sum |Q_i| <= ||Q|| sqrt(nombre_de_bits_libres)`, donc `ball >= box` (hors effets de flottants). Le `min` sélectionne toujours le box dans les expériences normales.", "",
-              "La certification du ground state est réelle pour les marges positives utilisées et les bounds valides. Le code ne valide pourtant ni les marges ni `beta`. Avec une marge négative, la condition devient permissive dans le mauvais sens (`UB < m_best + |marge|`) ; dans cette instance le top-page prescan conserve quand même l’argmax car le box page est exact, mais ce comportement ne doit pas être généralisé à un autre index ou à un bound moins fort.", ""]
-    lines += ["## 5. Thermodynamique : l’erreur est structurelle, pas un bruit de mesure", "",
+              "La certification du ground state est réelle pour les marges positives utilisées et les bounds valides. Le C de production rejette maintenant les marges négatives et les `beta` invalides. Le laboratoire conserve des cas adversariaux pour tester les limites ; avec une marge négative, la condition devient permissive dans le mauvais sens (`UB < m_best + |marge|`) et ne doit pas être utilisée en mode certifié.", ""]
+    lines += ["## 6. Thermodynamique : l’erreur est structurelle, pas un bruit de mesure", "",
               f"Au baseline, l’approximation par centroïde donne `dF={fmt(b['dF_mf'],7)}`, `dE={fmt(b['dE_mf'],7)}`, `dS={fmt(b['dS_mf'],7)}`. Le calcul instrumenté ajoute un reweighting exact des bits libres de chaque bloc, sans modifier la sélection XPv4 : son erreur sur `F` est `dF_exact_rw={fmt(b['dF_exact_rw'],4)}` au voisinage de la précision flottante.", "",
               "Pour `beta>0`, on peut l’expliquer par Jensen : `b exp(beta <s>_B) <= sum_{k in B} exp(beta s_k)`. Le centroid/MF sous-estime donc `Z`, et fournit une borne supérieure de `F`. Inversement le bound `UB` fournit une borne supérieure de `Z` et une borne inférieure de `F`. Le build instrumenté confirme sur le balayage positif que `F_lo <= F_exact <= F_MF`.", "",
               "| beta | erreur `dF` MF | erreur reweighting exact | chunks ouverts |", "|---:|---:|---:|---:|"]
     for r in sorted([r for r in group("beta") if r.get("beta", 0) in [0.01,0.1,0.5,1,2,3,5,10,20,50,100]], key=lambda z:z['beta']):
         lines.append(f"| {r['beta']:.4g} | {r['dF_mf']:.6g} | {r['dF_exact_rw']:.3g} | {r['chunks_open']} |")
     lines += ["", f"Sur les {p['runs']} valeurs positives testées, les argmax analytiques ont tous été retrouvés ; `max(dF_MF)={fmt(p['max_dF_mf'],7)}` alors que `max(dF_exact_rw)={fmt(p['max_dF_exact_rw'],4)}`. La thermodynamique originale doit donc être présentée comme **approximate**, jamais comme une certification exacte.", ""]
-    lines += ["## 6. Campagne multi-graines", "",
+    lines += ["## 7. Campagne multi-graines", "",
               f"`{s['runs']}` graines réellement distinctes ont été testées après réduction modulo `2^64` : **{s['analytic_hits']}/{s['runs']}** hits analytiques et aucun retour non-zéro. Ces runs avaient `VERIFY=0` pour tenir la durée ; ils ne constituent donc pas une campagne de validation exhaustive des bounds. Distribution :", "",
               "| mesure | min | médiane | moyenne | max |", "|---|---:|---:|---:|---:|"]
     for label, key in [("`dF` MF", "dF_mf"), ("`dE` MF", "dE_mf"), ("`dS` MF", "dS_mf"), ("chunks ouverts", "chunks_open"), ("états scannés", "states_scanned")]:
         q=s[key]; lines.append(f"| {label} | {fmt(q['min'],6)} | {fmt(q['median'],6)} | {fmt(q['mean'],6)} | {fmt(q['max'],6)} |")
     lines += ["", "Les seeds sont surtout utiles pour montrer que l’erreur thermodynamique varie avec le spectre de `h`, alors que l’argmax reste trivialement déterminé bit par bit.", ""]
-    lines += ["## 7. Marges, géométrie et modes", "",
+    lines += ["## 8. Marges, géométrie et modes", "",
               "### Marges `DP/DC`", "",
               "Le balayage contient 63 couples non négatifs et 8 cas adversariaux. Tous les cas ont gardé `hit_analytic=1` dans ce build ; les marges négatives ont cependant ouvert zéro chunk et rendu la partie MF très mauvaise, ce qui illustre le risque.", "",
               "| `DP` | `DC` | chunks ouverts | états scannés | `dF_MF` |", "|---:|---:|---:|---:|---:|"]
@@ -322,7 +343,7 @@ def make_report(summary):
               "Les variantes `PAGE∈{64,256,1024,4096}`, `CHUNK∈{4,16,64,256}` et `TOPK∈{1,2,4,8,16,64}` ont toutes retrouvé l’argmax et n’ont produit aucune violation dans les exécutions instrumentées. Le nombre de chunks ouverts est resté entre 1 et 7 dans les géométries testées avec les marges par défaut ; le coût de présélection augmente avec le nombre de pages.", "",
               "### Spectres synthétiques", "",
               "Pour `HMODE=zero`, tous les scores sont égaux : le test strict `<` ne peut rien élaguer et ouvre 65 536 chunks, comme il doit. `const`/`bimodal` se prêtent à un élagage très agressif ; `onehot` et `expdecay` laissent davantage de dégénérescences et ouvrent presque tout. Le pruning dépend donc fortement de la structure de `h`, pas seulement de `NQ`.", ""]
-    lines += ["## 8. Mise à l’échelle et compilation", "",
+    lines += ["## 9. Mise à l’échelle et compilation", "",
               "### Nombre de qubits", "",
               "| NQ | build+index (ms) | XPv4 (ms) | RSS (KiB) |", "|---:|---:|---:|---:|"]
     for r in snq: lines.append(f"| {r['nq']} | {r['build_ms']:.3f} | {r['xp_ms']:.3f} | {r['rss_kb']} |")
@@ -335,37 +356,41 @@ def make_report(summary):
               "| flags | build ms | brute ms | XPv4 ms |", "|---|---:|---:|---:|"]
     for r in comp: lines.append(f"| `{r['flags']}` | {r['build_ms']:.1f} | {r['brute_ms']:.1f} | {r['xp_ms']:.1f} |")
     lines += ["", "`-Ofast`/`-ffast-math` ont donné un run beaucoup plus rapide sur cette machine, avec le même argument et les mêmes valeurs affichées, mais relâchent les garanties IEEE et peuvent changer les bounds/arrondis. Pour une référence reproductible, conserver `-O3 -march=native` et ne présenter `Ofast` que comme variante de benchmark.", ""]
-    lines += ["## 9. Robustesse numérique et entrées limites", "",
-              "Les variables d’environnement sont lues avec `atof` sans validation. Expériences ciblées :", "",
-              "- `BETA=0` ou `BETA=abc` : sortie avec `F=-inf`/`nan`, mais **exit 0** ;",
-              "- `BETA<0` : le ground state est encore trouvé, mais le calcul XPv4 centré sur le maximum et le MF ne constitue pas une thermodynamique anti-ferromagnétique correcte ; à `beta=-20` le brute force produit déjà `inf/nan` ;",
-              "- `DP=DC=-1` : tous les blocs peuvent être élagués après le prescan ; le résultat actuel reste correct sur l’hypercube testé, mais la marge négative n’est pas une garantie algorithmique ;",
-              "- `DP=DC=1e30` : tout est ouvert ; le XPv4 monte à environ 164 ms, ce qui montre le coût de l’ablation du pruning.", "",
-              "Le stress `HSCALE={10^-9,…,10^9}` garde zéro violation dans le chemin FP32 du laboratoire. En revanche, la vérification auxiliaire mixte FP64 signale `bound_viol_f64={545,12561,29152}` pour `hscale={10^3,10^6,10^9}` : le terme boule peut perdre de la marge par annulation/arrondi à très grande échelle. Il faut utiliser des bounds outward-rounded ou des échelles normalisées si l’outil doit accepter des coefficients arbitraires.", ""]
-    lines += ["## 10. Sanitizers et reproductibilité", "",
-              "Le build original avec `-fsanitize=address,undefined` a terminé sans rapport ASan/UBSan sur le baseline. Le laboratoire sanitizer (NQ=12, beta=2, beta=0, HMODE=zero) a également terminé sans rapport. Cela ne remplace pas une preuve, mais aucun dépassement/UB n’a été observé dans les cas exercés.", "",
-              "Le mode `run.sh` était `100644` et échouait directement avec exit 126 ; il a été rendu exécutable et `./run.sh` fonctionne maintenant. Le script d’expériences conserve le correctif modulo `2^64` pour garantir de vraies graines distinctes.", ""]
-    lines += ["## 11. Ce que je recommande", "",
+    lines += ["## 10. Robustesse numérique et entrées limites", "",
+              "Le C de production valide désormais strictement les entrées : `BETA` fini et strictement positif, `DP/DC` finis et non négatifs, `SEED` entier non signé, et `ALGORITHM` limité à `xpv4` ou `exact`.", "",
+              "Les anciens cas adversariaux ont été conservés dans les résultats historiques pour documenter le défaut initial. Ils doivent maintenant échouer avec un code non nul plutôt que produire silencieusement `nan` ou un pruning non certifiable.", "",
+              "- `BETA=0`, `BETA=nan`, `BETA=abc` : rejet explicite ;",
+              "- `BETA<0` : rejet explicite ;",
+              "- `DP<0` ou `DC<0` : rejet explicite ;",
+              "- `DP=DC=1e30` : accepté, mais ouvre tout et sert d’ablation de performance.", "",
+              "Le stress `HSCALE={10^-9,…,10^9}` garde zéro violation dans le chemin FP32 du laboratoire. La vérification auxiliaire mixte FP64 signale toutefois des écarts à très grande échelle : des bounds outward-rounded ou une normalisation des coefficients seront nécessaires pour une certification flottante générale.", ""]
+    lines += ["## 11. Sanitizers et reproductibilité", "",
+              "Le build original avec `-fsanitize=address,undefined` a terminé sans rapport ASan/UBSan sur le baseline. Le laboratoire sanitizer couvre également les petits cas dégénérés. Cela ne remplace pas une preuve, mais aucun dépassement/UB n’a été observé dans les cas exercés.", "",
+              "Le mode `run.sh` est exécutable et `./run.sh` fonctionne. Le script d’expériences conserve le correctif modulo `2^64` pour garantir de vraies graines distinctes.", ""]
+    lines += ["## 12. Ce que je recommande", "",
               "### Si le but est ce modèle diagonal précis", "",
-              "1. Supprimer l’énumération de `K`, l’index et les `2^20` scores pour le chemin de production ; calculer `arg`, `E_gs`, `F`, `<E>`, `S` directement en `O(NQ)`.",
+              "1. Utiliser `ALGORITHM=exact` pour ce modèle : le chemin O(NQ) évite l’index et reste exact.",
               "2. Garder `tools/oracle.py` comme oracle de non-régression.",
-              "3. Ajouter une validation stricte : `isfinite(beta)`, `beta>0` pour la thermodynamique, `DP>=0`, `DC>=0`, tailles qui divisent `N_TOK`, et message d’erreur avec exit non nul.",
-              "4. Si l’index est conservé pour des requêtes multiples, le construire une seule fois et réutiliser `K`/les blocs ; documenter le coût amorti plutôt que le coût d’un lancement unique.", "",
+              "3. Réutiliser le chemin `ALGORITHM=xpv4` pour les benchmarks et les modèles futurs non factorisables.",
+              "4. Si l’index est conservé pour plusieurs requêtes, le construire une seule fois et réutiliser `K`/les blocs ; documenter le coût amorti plutôt que le coût d’un lancement unique.", "",
               "### Si le but est une vraie démo XPv4 générique", "",
               "1. Remplacer l’instance séparable par un score non factorisable (couplages, contraintes ou embedding non-hypercubique), sinon le pruning ne démontre pas une difficulté physique réelle.",
               "2. Conserver le brute force seulement pour de petites tailles et publier des métriques : taux de pruning, temps de construction, temps de requête, largeur de bracket `F_hi-F_lo`, et erreur thermodynamique.",
               "3. Séparer les modes `GROUND_CERTIFIED`, `THERMO_APPROX` et `THERMO_CERTIFIED`; ne pas mélanger hit exact et approximation Gibbs dans un même chiffre.",
               "4. Calculer le box bound directement pour cette hiérarchie ; supprimer le ball bound redondant ou le garder comme test de cohérence numérique clairement identifié.", ""]
-    lines += ["## 12. Fichiers produits", "",
+    lines += ["## 13. Fichiers produits", "",
               "- `tools/oracle.py` : oracle analytique indépendant ;",
               "- `experiments/xp_lab.c` : build instrumenté et paramétrable ;",
               "- `tools/run_experiments.py` : matrice reproductible ;",
+              "- `tools/run_targeted.py` : reproduction des cas limites ciblés ;",
               "- `tools/analyze_results.py` : génération de ce rapport, du résumé JSON et du SVG ;",
-              "- `results/all.jsonl` : 250 exécutions ; `results/*.csv` : extractions par campagne ;",
+              "- `tests/test_project.py` : smoke tests de contrat ; `.github/workflows/ci.yml` : CI build/sanitize/oracle ;",
+              f"- `results/all.jsonl` : {len(ROWS)} exécutions ; `results/*.csv` : extractions par campagne ;",
+              "- `results/breakthrough.csv` : mesures du chemin exact sans index ;",
               "- `results/plots.svg` : graphiques sans dépendance NumPy/Matplotlib ;",
               "- `results/analysis.html` : version navigable du résumé ;",
               "- `results/targeted_beta.jsonl` et `results/targeted_negative.jsonl` : cas limites ciblés.", "",
-              "Commandes minimales de reproduction :", "", "```bash\npython3 tools/oracle.py --check-bounds\nmake clean && make\n./run.sh\npython3 tools/run_experiments.py --group baseline beta margins\npython3 tools/analyze_results.py\n```", ""]
+              "Commandes minimales de reproduction :", "", "```bash\npython3 tools/oracle.py --check-bounds --full-bounds\nmake clean && make\nmake check\n./run.sh\nALGORITHM=exact ./xp_quantum_d128\npython3 tools/run_experiments.py --group baseline beta margins breakthrough\npython3 tools/run_targeted.py\npython3 tools/analyze_results.py\n```", ""]
     return "\n".join(lines)
 
 
@@ -386,8 +411,9 @@ def make_html(report):
 <div class="card"><div>F exact</div><div class="num">{fmt(b['F_exact'],8)}</div></div>
 <div class="card"><div>chunks</div><div class="num">{b['chunks_open']}/{b['N_CHUNKS']}</div></div>
 <div class="card"><div>build / XPv4</div><div class="num">{fmt(b['build_ms_median'],5)} / {fmt(b['xp_ms_median'],5)} ms</div></div>
+<div class="card"><div>exact O(NQ)</div><div class="num">{fmt(s['breakthrough']['exact_ms']['median'] if s.get('breakthrough',{}).get('exact_ms') else None,5)} ms</div></div>
 <p><img src="plots.svg" alt="Graphiques des expériences" style="max-width:100%"></p>
-<h2>Rapport complet</h2><p>La version Markdown détaillée est <a href="../ANALYSIS_FR.md">ANALYSIS_FR.md</a>. Les données brutes sont dans <a href="all.jsonl">all.jsonl</a>.</p>
+<h2>Rapport complet</h2><p>La version Markdown détaillée est <a href="../ANALYSIS_FR.md">ANALYSIS_FR.md</a>. Le catalogue de cas d’usage est <a href="../USE_CASES_FR.html">USE_CASES_FR.html</a>. Les données brutes sont dans <a href="all.jsonl">all.jsonl</a>.</p>
 <details><summary>Texte brut du rapport</summary><pre>{body}</pre></details>
 </html>'''
 

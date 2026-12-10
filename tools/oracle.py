@@ -15,6 +15,7 @@ function factorises. This file also checks the structure of the XPv4 bound
 (box bound == exact block maximum, and ball bound >= box bound).
 
 Usage:  python3 tools/oracle.py [--seed N] [--nq N] [--beta B] [--json]
+        python3 tools/oracle.py --check-bounds --full-bounds
 """
 import argparse
 import json
@@ -65,6 +66,13 @@ def log2cosh(x):
     return ax + math.log1p(math.exp(-2.0 * ax))
 
 
+def entropy_term(x):
+    """Stable contribution log(2 cosh x) - x tanh(x)."""
+    ax = abs(x)
+    y = math.exp(-2.0 * ax)
+    return math.log1p(y) + (2.0 * ax * y) / (1.0 + y)
+
+
 def make_instance(nq=20, seed=DEFAULT_SEED):
     rng = SplitMix64(seed)
     h = [rng.nrand() for _ in range(nq)]
@@ -106,7 +114,7 @@ def exact_gibbs(h, beta):
     logz = sum(log2cosh(beta * hi) for hi in h)
     e = -sum(hi * math.tanh(beta * hi) for hi in h)
     f = -logz / beta
-    s = beta * (e - f)
+    s = sum(entropy_term(beta * hi) for hi in h)
     return {"logZ": logz, "F": f, "E": e, "S": s}
 
 
@@ -123,23 +131,37 @@ def fp32_bruteforce_gibbs(q, beta, mx=None):
     s_mean = sum(qi * math.tanh(beta * qi) for qi in q)
     f = -mx - math.log(z) / beta
     e = -s_mean
-    s = beta * (e - f)
+    s = sum(entropy_term(beta * qi) for qi in q)
     return {"F": f, "E": e, "S": s, "Z_shift": z, "mx": mx}
 
 
-def check_bounds(q, nq, page, chunk, samples=2000, seed=1):
-    """Check that the box bound is exactly the block max, that the ball bound
-    never wins, and that both bounds dominate every exact score."""
+def check_bounds(q, nq, page, chunk, samples=2000, seed=1, exhaustive=False):
+    """Check box/ball admissibility on sampled or all blocks.
+
+    The C baseline performs a full check. The default Python check samples to
+    stay quick for larger exploratory instances; ``exhaustive=True`` is safe
+    only when the total block count is manageable.
+    """
     import random
+    if nq < 1 or nq > 30:
+        raise ValueError("nq must be in [1, 30]")
+    total_states = 1 << nq
+    for size in (chunk, page):
+        if size < 1 or size & (size - 1) or total_states % size:
+            raise ValueError("page and chunk must be powers of two dividing 2^nq")
     rnd = random.Random(seed)
     out = {"box_vs_max_maxabs": 0.0, "ball_lt_box": 0,
-           "viol_box": 0, "viol_ball": 0, "viol_min": 0, "blocks": 0}
+           "viol_box": 0, "viol_ball": 0, "viol_min": 0, "blocks": 0,
+           "exhaustive": bool(exhaustive)}
     qn = math.sqrt(sum(float(x) ** 2 for x in q))
     for size in (chunk, page):
         fbits = size.bit_length() - 1
-        assert 1 << fbits == size, "block size must be a power of two"
-        for _ in range(samples):
-            g = rnd.randrange((1 << nq) // size)
+        total_blocks = total_states // size
+        if exhaustive:
+            block_ids = range(total_blocks)
+        else:
+            block_ids = (rnd.randrange(total_blocks) for _ in range(min(samples, total_blocks)))
+        for g in block_ids:
             base = g * size
             # centroid: free dims average to 0, fixed dims equal their z
             mu = [0.0] * nq
@@ -147,10 +169,8 @@ def check_bounds(q, nq, page, chunk, samples=2000, seed=1):
                 mu[i] = 1.0 if ((g >> (i - fbits)) & 1) == 0 else -1.0
             fixed = sum(q[i] * mu[i] for i in range(fbits, nq))
             box = fixed + sum(abs(q[i]) for i in range(fbits))
-            r2 = sum((1.0 - mu[i]) ** 2 for i in range(nq))  # worst vertex
-            # exact maximum distance^2 = sum over free dims of 1 (mu=0) + 0
-            r2 = float(fbits)
-            ball = fixed + qn * math.sqrt(r2) * (1.0 + 1e-6)
+            # A hypercube block has one unit of centroid variance per free bit.
+            ball = fixed + qn * math.sqrt(float(fbits)) * (1.0 + 1e-6)
             mx = max(score(base + v, q) for v in range(size))
             out["box_vs_max_maxabs"] = max(out["box_vs_max_maxabs"], abs(box - mx))
             out["ball_lt_box"] += (ball < box)
@@ -170,7 +190,18 @@ def main():
     ap.add_argument("--chunk", type=int, default=16)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--check-bounds", action="store_true")
+    ap.add_argument("--full-bounds", action="store_true",
+                    help="check every block (manageable for the default nq=20)")
+    ap.add_argument("--samples", type=int, default=2000)
     args = ap.parse_args()
+    if args.nq < 1 or args.nq > 30:
+        ap.error("--nq must be in [1, 30]")
+    if not math.isfinite(args.beta) or args.beta <= 0:
+        ap.error("--beta must be finite and > 0")
+    if args.samples < 1:
+        ap.error("--samples must be positive")
+    if args.full_bounds and args.nq > 20:
+        ap.error("--full-bounds is limited to nq <= 20")
 
     h, q, qn = make_instance(args.nq, args.seed)
     arg, egs = exact_ground(q)
@@ -182,7 +213,9 @@ def main():
            "F_exact": gibbs["F"], "E_exact": gibbs["E"],
            "S_exact": gibbs["S"], "logZ_exact": gibbs["logZ"]}
     if args.check_bounds:
-        res["bounds"] = check_bounds(q, args.nq, args.page, args.chunk)
+        res["bounds"] = check_bounds(q, args.nq, args.page, args.chunk,
+                                      samples=args.samples,
+                                      exhaustive=args.full_bounds)
     if args.json:
         print(json.dumps(res))
     else:

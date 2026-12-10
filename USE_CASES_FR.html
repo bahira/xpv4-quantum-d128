@@ -62,7 +62,8 @@
 
   <h2>Carte de maturité</h2>
   <div class="grid">
-    <article class="card"><span class="tag ready">PRÊT POUR DÉMO</span><h3>UC-01 · Ground state</h3><p>Trouver l’état d’énergie minimale et comparer à la référence brute force.</p><p><b>Commande :</b> <code>./run.sh</code></p></article>
+    <article class="card"><span class="tag ready">PRÊT POUR DÉMO</span><h3>UC-01 · Ground state</h3><p>Trouver l’état d’énergie minimale et comparer à la référence brute force.</p><p><b>XPv4 :</b> <code>./run.sh</code><br><b>Exact spécialisé :</b> <code>./xp_quantum_d128 --exact</code></p></article>
+    <article class="card"><span class="tag ready">BREAKTHROUGH</span><h3>UC-01 bis · O(NQ)</h3><p>Pour le modèle diagonal actuel, calcul exact sans index ni allocation de ~180 MiB.</p><p><b>Commande :</b> <code>ALGORITHM=exact ./xp_quantum_d128</code></p></article>
     <article class="card"><span class="tag ready">PRÊT BENCHMARK</span><h3>UC-02 · Comparaison</h3><p>Mesurer indexation, brute force, XPv4, taux de pruning et coût amorti.</p><p><b>Commande :</b> <code>python3 tools/run_experiments.py --group baseline</code></p></article>
     <article class="card"><span class="tag ready">PRÊT AUDIT</span><h3>UC-03 · Bounds</h3><p>Vérifier qu’aucun bloc élagué ne contenait un meilleur score.</p><p><b>Commande :</b> <code>python3 tools/oracle.py --check-bounds</code></p></article>
     <article class="card"><span class="tag road">PRIORITÉ</span><h3>UC-04 · Index réutilisable</h3><p>Construire une fois, interroger avec beaucoup de vecteurs <code>Q</code>. C’est le vrai cas d’usage produit.</p><p><b>Manque :</b> API et format de persistance.</p></article>
@@ -124,14 +125,14 @@ python3 tools/analyze_results.py</pre>
     </tbody>
   </table>
 
-  <div class="callout warning"><b>Point de vigilance :</b> <code>BETA</code>, <code>DP</code> et <code>DC</code> ne sont pas validés par le C original. <code>BETA=0</code> ou une valeur invalide peut produire <code>nan/inf</code> avec un code retour nul. Les marges négatives ne doivent pas être autorisées en mode certifié.</div>
+  <div class="callout warning"><b>Point de vigilance :</b> le C de production rejette maintenant <code>BETA&lt;=0</code>, les valeurs non finies et les marges négatives. Le laboratoire conserve des entrées adversariales pour mesurer les échecs ; elles ne constituent pas un mode certifié.</div>
   <div class="callout not"><b>À ne pas revendiquer :</b> ce dépôt n’est pas encore un simulateur quantique général, un solveur moléculaire, une preuve de performance hardware ou un solveur combinatoire générique.</div>
 
   <h2>Feuille de route</h2>
   <table>
     <thead><tr><th>Phase</th><th>Actions</th><th>Pourquoi</th></tr></thead>
     <tbody>
-      <tr><td><b>P0</b><br>stabiliser</td><td>Valider les entrées, imposer <code>beta&gt;0</code>, séparer les modes certifié/approximatif, garder l’oracle en CI.</td><td>Rendre les résultats sûrs et communicables.</td></tr>
+      <tr><td><b>P0</b><br>stabiliser</td><td>✅ Entrées validées, <code>beta&gt;0</code>, modes exact/XPv4 séparés, oracle et smoke tests en CI.</td><td>Rendre les résultats sûrs et communicables.</td></tr>
       <tr><td><b>P1</b><br>réutiliser</td><td>Extraire <code>build_index()</code>/<code>query()</code>, batch de <code>Q</code>, index persisté, métriques par requête.</td><td>Transformer le benchmark en outil utile.</td></tr>
       <tr><td><b>P2</b><br>généraliser</td><td>Ajouter couplages, contraintes, vecteurs non hypercubiques et scores non séparables.</td><td>Tester la vraie valeur de XPv4.</td></tr>
       <tr><td><b>P3</b><br>certifier Gibbs</td><td>Publier <code>F_lo</code>/<code>F_hi</code>, arrêter selon la largeur du bracket, ouvrir adaptativement.</td><td>Remplacer une estimation unique par une garantie contrôlée.</td></tr>
@@ -150,7 +151,7 @@ python3 tools/analyze_results.py</pre>
     </tbody>
   </table>
 
-  <div class="footer">Artefact basé sur les 250 runs de <code>results/all.jsonl</code>. Pour le détail des formules, limites numériques et résultats complets : <a href="ANALYSIS_FR.md">ANALYSIS_FR.md</a>.</div>
+  <div class="footer">Artefact basé sur les 255 runs de <code>results/all.jsonl</code>. Pour le détail des formules, limites numériques et résultats complets : <a href="ANALYSIS_FR.md">ANALYSIS_FR.md</a>.</div>
 </main>
 </body>
 </html>

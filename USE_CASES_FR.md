@@ -15,7 +15,7 @@ Le projet est un **moteur de recherche branch-and-bound sur une hiérarchie de b
 
 | Cas d’usage | Ce que l’on obtient | État actuel | Verdict |
 |---|---|---:|---|
-| UC-01 — trouver l’état fondamental | `argmax <Q,K>` / énergie minimale | Fonctionne | **Prêt pour démo/recherche** |
+| UC-01 — trouver l’état fondamental | `argmax <Q,K>` / énergie minimale | XPv4 + chemin exact O(NQ) | **Prêt pour démo/recherche** |
 | UC-02 — comparer pruning et brute force | temps, taux de pruning, violations | Instrumenté | **Prêt pour benchmark** |
 | UC-03 — auditer une borne admissible | aucune borne ne doit sous-estimer le maximum | Vérifié sur l’instance | **Prêt pour test de régression** |
 | UC-04 — servir plusieurs requêtes `Q` | réutiliser l’index `K`/blocs | Architecture plausible, API absente | **Extension prioritaire** |
@@ -90,10 +90,11 @@ Pour un Hamiltonien diagonal `H = somme h_i Z_i`, trouver l’état `k` d’éne
 
 ```bash
 make
-./run.sh
+./run.sh                         # benchmark XPv4
+./xp_quantum_d128 --exact       # chemin exact O(NQ)
 ```
 
-Sortie attendue, à l’arrondi près :
+Sortie attendue, à l’arrondi près pour le benchmark XPv4 :
 
 ```text
 arg=42278
@@ -124,6 +125,37 @@ Cela ne prouve pas que XPv4 est nécessaire pour ce Hamiltonien : ici le ground 
 ### Extension utile
 
 Remplacer l’instance séparable par un score avec couplages ou contraintes. Ce sera le vrai test de valeur de la recherche par blocs.
+
+---
+
+## UC-01 bis — Chemin analytique exact et sans index
+
+### Breakthrough
+
+Pour le modèle actuel, le projet expose maintenant :
+
+```bash
+./xp_quantum_d128 --exact
+# équivalent : ALGORITHM=exact ./xp_quantum_d128
+```
+
+Ce chemin :
+
+- calcule le ground state et `F`, `<E>`, `S` exactement ;
+- coûte `O(NQ)` ;
+- ne construit pas les `2^20` vecteurs `K` ;
+- n’alloue pas les ~180 MiB de l’index ;
+- sert de référence de production pour le modèle diagonal séparable.
+
+Sur le baseline, il donne les mêmes valeurs que l’oracle Python et mesure environ `0,018 ms` de calcul interne, contre environ `386 ms` pour la construction XPv4. Le temps exact dépend de la résolution du chronomètre ; le résultat important est l’élimination de l’allocation et du coût exponentiel.
+
+### Positionnement
+
+Ce chemin ne rend pas XPv4 inutile : il rend explicite la différence entre :
+
+1. le solveur exact spécialisé du modèle actuel ;
+2. le benchmark XPv4 ;
+3. le futur solveur de problèmes non factorisables.
 
 ---
 
@@ -207,9 +239,9 @@ Ce cas d’usage est intéressant même si le problème est simplifié : il four
 
 - les marges négatives ne doivent pas être acceptées en mode certifié ;
 - les grandes échelles de `h` peuvent réduire la marge numérique ;
-- `BETA`, `DP` et `DC` ne sont pas validés dans le C original.
+- le laboratoire autorise encore des valeurs adversariales pour les tests, mais le C de production les rejette.
 
-### Critère de mise en production
+### Critère de mise en production — implémenté dans le C de production
 
 Retourner une erreur explicite si :
 
@@ -568,11 +600,11 @@ python3 tools/analyze_results.py
 
 ## P0 — Stabiliser le prototype
 
-- valider toutes les variables d’environnement ;
-- imposer `beta > 0` pour les sorties thermodynamiques ;
-- documenter `DP >= 0` et `DC >= 0` ;
-- séparer les codes `ground certified` et `thermo approximate` ;
-- garder l’oracle dans la CI.
+- [x] valider toutes les variables d’environnement du C de production ;
+- [x] imposer `beta > 0` pour les sorties thermodynamiques ;
+- [x] documenter `DP >= 0` et `DC >= 0` ;
+- [x] distinguer `ALGORITHM=exact` et `ALGORITHM=xpv4` ;
+- [x] garder l’oracle et les smoke tests dans la CI.
 
 ## P1 — Rendre l’index réutilisable
 

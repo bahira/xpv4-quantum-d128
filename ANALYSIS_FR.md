@@ -2,7 +2,7 @@
 
 > **Verdict court.** Le chemin XPv4 retrouve exactement le ground state sur l’instance et les campagnes testées, en ouvrant seulement une poignée de chunks. En revanche, le programme ne calcule pas une thermodynamique exacte : son reweighting par centroïde est une approximation mesurable. Et, pour ce cas particulier, le Hamiltonien diagonal est séparable ; un calcul fermé en `O(NQ)` est à la fois exact et beaucoup plus simple que l’énumération de `2^20` états.
 
-Rapport généré à partir de `results/all.jsonl` (250 exécutions enregistrées), de deux campagnes ciblées et du code source actuel. Les temps dépendent de la machine ; les égalités d’arguments, les violations de bornes et les valeurs analytiques sont les résultats importants.
+Rapport généré à partir de `results/all.jsonl` (255 exécutions enregistrées), de deux campagnes ciblées et du code source actuel. Les temps dépendent de la machine ; les égalités d’arguments, les violations de bornes et les valeurs analytiques sont les résultats importants. Les 4 retours non nuls de la campagne sont des rejets d’entrées invalides attendus.
 
 ## 1. Ce que fait réellement le projet
 
@@ -45,13 +45,35 @@ Deux exécutions de l’original ont donné les mêmes valeurs discrètes et les
 
 | phase | médiane observée | interprétation |
 |---|---:|---|
-| build + index | **385.65 ms** | génération de `K`, pages et chunks |
-| brute force FP32 | **276.2 ms** | référence exhaustive |
-| XPv4 après index | **2.35 ms** | recherche + reweighting des blocs |
+| build + index | **400.2 ms** | génération de `K`, pages et chunks |
+| brute force FP32 | **289.35 ms** | référence exhaustive |
+| XPv4 après index | **2.4 ms** | recherche + reweighting des blocs |
 
-Résultat par défaut : `arg=42278`, `E_gs=-20.08964`, `F=-20.97158`, `<E>=-18.73175`, `S=4.47965`, `chunks=7/65536 (0,011 %)`, `bounds=0`. La recherche XPv4 seule est environ **118×** plus rapide que la boucle brute, mais un lancement unique reste dominé par les **~386 ms** de construction : l’XPv4 n’est pas un gain end-to-end si l’index doit être reconstruit à chaque requête.
+Résultat par défaut : `arg=42278`, `E_gs=-20.08964`, `F=-20.97158`, `<E>=-18.73175`, `S=4.47965`, `chunks=7/65536 (0,011 %)`, `bounds=0`. La recherche XPv4 seule est environ **121×** plus rapide que la boucle brute, mais un lancement unique reste dominé par les **~400 ms** de construction : l’XPv4 n’est pas un gain end-to-end si l’index doit être reconstruit à chaque requête.
 
-## 4. Exactitude des bounds et du ground state
+## 4. Breakthrough : chemin analytique exact sans index
+
+Le code C expose désormais `ALGORITHM=exact` ou `--exact`. Pour cette instance diagonale séparable, il calcule `arg`, `E_gs`, `F`, `<E>` et `S` en `O(NQ)`, sans créer `K`, sans construire les 4 096 pages et sans allouer les ~180 MiB de l’index.
+
+```bash
+ALGORITHM=exact ./xp_quantum_d128
+# ou
+./xp_quantum_d128 --exact
+```
+
+La sortie baseline est identique à l’oracle Python à la précision affichée. Les runs de breakthrough sont enregistrés dans `results/breakthrough.csv`. Le temps de formule est inférieur à la résolution utile de certains chronomètres ; le gain principal est surtout l’absence de mémoire et de construction exponentielle.
+
+| scénario | beta | arg | temps formule (ms) | wall (s) |
+|---|---:|---:|---:|---:|
+| default | 2 | 42278 | 0.032 | 0.001386 |
+| seed=1 | 2 | 24468 | 0.026 | 0.001256 |
+| seed=2 beta=0.5 | 0.5 | 787074 | 0.021 | 0.001204 |
+| seed=3 beta=10 | 10 | 228762 | 0.021 | 0.001197 |
+| seed=max | 2 | 379253 | 0.023 | 0.001205 |
+
+Ce mode ne remplace pas le benchmark XPv4 : `ALGORITHM=xpv4` reste le chemin de démonstration et de recherche par bornes.
+
+## 5. Exactitude des bounds et du ground state
 
 Sur le baseline instrumenté, les 4 096 pages et 65 536 chunks ont été vérifiés contre leurs états exacts, soit 2 097 152 comparaisons de scores au total : `bound_viol=0`, `bound_viol_f64=0`, `ball_lt_box=0`, `max_box_gap=0`. Les campagnes de modes synthétiques ont également gardé zéro violation.
 
@@ -63,9 +85,9 @@ box(B) = score(bits fixes) + sum_{i libres} |Q_i|
 
 Le ball bound est redondant ici : Cauchy–Schwarz donne `sum |Q_i| <= ||Q|| sqrt(nombre_de_bits_libres)`, donc `ball >= box` (hors effets de flottants). Le `min` sélectionne toujours le box dans les expériences normales.
 
-La certification du ground state est réelle pour les marges positives utilisées et les bounds valides. Le code ne valide pourtant ni les marges ni `beta`. Avec une marge négative, la condition devient permissive dans le mauvais sens (`UB < m_best + |marge|`) ; dans cette instance le top-page prescan conserve quand même l’argmax car le box page est exact, mais ce comportement ne doit pas être généralisé à un autre index ou à un bound moins fort.
+La certification du ground state est réelle pour les marges positives utilisées et les bounds valides. Le C de production rejette maintenant les marges négatives et les `beta` invalides. Le laboratoire conserve des cas adversariaux pour tester les limites ; avec une marge négative, la condition devient permissive dans le mauvais sens (`UB < m_best + |marge|`) et ne doit pas être utilisée en mode certifié.
 
-## 5. Thermodynamique : l’erreur est structurelle, pas un bruit de mesure
+## 6. Thermodynamique : l’erreur est structurelle, pas un bruit de mesure
 
 Au baseline, l’approximation par centroïde donne `dF=0.31497`, `dE=0.7825723`, `dS=2.195085`. Le calcul instrumenté ajoute un reweighting exact des bits libres de chaque bloc, sans modifier la sélection XPv4 : son erreur sur `F` est `dF_exact_rw=1.446e-07` au voisinage de la précision flottante.
 
@@ -85,7 +107,7 @@ Pour `beta>0`, on peut l’expliquer par Jensen : `b exp(beta <s>_B) <= sum_{k i
 
 Sur les 13 valeurs positives testées, les argmax analytiques ont tous été retrouvés ; `max(dF_MF)=1.764483` alors que `max(dF_exact_rw)=1.537e-07`. La thermodynamique originale doit donc être présentée comme **approximate**, jamais comme une certification exacte.
 
-## 6. Campagne multi-graines
+## 7. Campagne multi-graines
 
 `64` graines réellement distinctes ont été testées après réduction modulo `2^64` : **64/64** hits analytiques et aucun retour non-zéro. Ces runs avaient `VERIFY=0` pour tenir la durée ; ils ne constituent donc pas une campagne de validation exhaustive des bounds. Distribution :
 
@@ -99,7 +121,7 @@ Sur les 13 valeurs positives testées, les argmax analytiques ont tous été ret
 
 Les seeds sont surtout utiles pour montrer que l’erreur thermodynamique varie avec le spectre de `h`, alors que l’argmax reste trivialement déterminé bit par bit.
 
-## 7. Marges, géométrie et modes
+## 8. Marges, géométrie et modes
 
 ### Marges `DP/DC`
 
@@ -125,20 +147,20 @@ Les variantes `PAGE∈{64,256,1024,4096}`, `CHUNK∈{4,16,64,256}` et `TOPK∈{1
 
 Pour `HMODE=zero`, tous les scores sont égaux : le test strict `<` ne peut rien élaguer et ouvre 65 536 chunks, comme il doit. `const`/`bimodal` se prêtent à un élagage très agressif ; `onehot` et `expdecay` laissent davantage de dégénérescences et ouvrent presque tout. Le pruning dépend donc fortement de la structure de `h`, pas seulement de `NQ`.
 
-## 8. Mise à l’échelle et compilation
+## 9. Mise à l’échelle et compilation
 
 ### Nombre de qubits
 
 | NQ | build+index (ms) | XPv4 (ms) | RSS (KiB) |
 |---:|---:|---:|---:|
-| 8 | 0.157 | 0.266 | 14712 |
-| 10 | 0.466 | 0.286 | 14712 |
-| 12 | 1.469 | 0.299 | 14712 |
-| 14 | 6.159 | 0.337 | 14712 |
-| 16 | 23.831 | 0.715 | 14712 |
-| 18 | 101.650 | 0.849 | 47796 |
-| 20 | 448.830 | 3.289 | 185236 |
-| 22 | 1808.582 | 9.397 | 736016 |
+| 8 | 0.102 | 0.324 | 15000 |
+| 10 | 0.371 | 0.279 | 15000 |
+| 12 | 1.442 | 0.307 | 15000 |
+| 14 | 6.408 | 0.332 | 15000 |
+| 16 | 25.506 | 0.489 | 15000 |
+| 18 | 103.620 | 0.862 | 47768 |
+| 20 | 388.521 | 3.234 | 185256 |
+| 22 | 1734.108 | 8.724 | 736040 |
 
 Le build suit la croissance exponentielle de `2^NQ` : de 0,157 ms à NQ=8 à 1 809 ms à NQ=22 dans ce test. La mémoire allouée au baseline vaut exactement : `K=128 MiB`, pages=3,016 MiB, chunks=48,25 MiB, soit **179,27 MiB** avant allocator/binaire ; RSS observé est autour de 181 MiB. À NQ=22, l’empreinte calculée dépasse 717 MiB.
 
@@ -146,11 +168,11 @@ Le build suit la croissance exponentielle de `2^NQ` : de 0,157 ms à NQ=8 à 1 8
 
 | D | build+index (ms) | XPv4 (ms) | RSS (KiB) |
 |---:|---:|---:|---:|
-| 20 | 61.979 | 0.466 | 30640 |
-| 32 | 98.982 | 0.616 | 48204 |
-| 64 | 190.155 | 1.089 | 93716 |
-| 128 | 432.027 | 2.773 | 185336 |
-| 256 | 941.168 | 5.943 | 368916 |
+| 20 | 59.650 | 0.431 | 30604 |
+| 32 | 85.863 | 0.609 | 47708 |
+| 64 | 180.328 | 1.108 | 93732 |
+| 128 | 388.961 | 2.484 | 185348 |
+| 256 | 933.143 | 6.791 | 368896 |
 
 D ne porte aucune information supplémentaire : les dimensions 20..D−1 sont nulles. Elles multiplient pourtant les boucles, les structures `Block` et la mémoire presque linéairement.
 
@@ -158,43 +180,45 @@ D ne porte aucune information supplémentaire : les dimensions 20..D−1 sont nu
 
 | flags | build ms | brute ms | XPv4 ms |
 |---|---:|---:|---:|
-| `O0` | 2186.1 | 739.8 | 6.4 |
-| `O2` | 750.2 | 287.8 | 2.6 |
-| `O3` | 751.6 | 280.0 | 2.5 |
-| `O3_native` | 432.1 | 300.5 | 2.4 |
-| `Ofast` | 155.8 | 58.7 | 0.8 |
-| `ffast_math` | 151.7 | 59.1 | 0.8 |
-| `no_fma` | 443.8 | 304.5 | 2.7 |
-| `lto` | 429.2 | 293.6 | 2.4 |
-| `generic` | 794.8 | 285.3 | 2.6 |
+| `O0` | 2121.6 | 735.2 | 6.8 |
+| `O2` | 722.3 | 276.2 | 2.3 |
+| `O3` | 726.3 | 274.4 | 2.3 |
+| `O3_native` | 402.8 | 287.0 | 2.9 |
+| `Ofast` | 171.9 | 51.5 | 0.7 |
+| `ffast_math` | 143.2 | 52.2 | 0.6 |
+| `no_fma` | 461.0 | 293.8 | 2.5 |
+| `lto` | 482.7 | 326.6 | 2.3 |
+| `generic` | 806.2 | 294.0 | 2.6 |
 
 `-Ofast`/`-ffast-math` ont donné un run beaucoup plus rapide sur cette machine, avec le même argument et les mêmes valeurs affichées, mais relâchent les garanties IEEE et peuvent changer les bounds/arrondis. Pour une référence reproductible, conserver `-O3 -march=native` et ne présenter `Ofast` que comme variante de benchmark.
 
-## 9. Robustesse numérique et entrées limites
+## 10. Robustesse numérique et entrées limites
 
-Les variables d’environnement sont lues avec `atof` sans validation. Expériences ciblées :
+Le C de production valide désormais strictement les entrées : `BETA` fini et strictement positif, `DP/DC` finis et non négatifs, `SEED` entier non signé, et `ALGORITHM` limité à `xpv4` ou `exact`.
 
-- `BETA=0` ou `BETA=abc` : sortie avec `F=-inf`/`nan`, mais **exit 0** ;
-- `BETA<0` : le ground state est encore trouvé, mais le calcul XPv4 centré sur le maximum et le MF ne constitue pas une thermodynamique anti-ferromagnétique correcte ; à `beta=-20` le brute force produit déjà `inf/nan` ;
-- `DP=DC=-1` : tous les blocs peuvent être élagués après le prescan ; le résultat actuel reste correct sur l’hypercube testé, mais la marge négative n’est pas une garantie algorithmique ;
-- `DP=DC=1e30` : tout est ouvert ; le XPv4 monte à environ 164 ms, ce qui montre le coût de l’ablation du pruning.
+Les anciens cas adversariaux ont été conservés dans les résultats historiques pour documenter le défaut initial. Ils doivent maintenant échouer avec un code non nul plutôt que produire silencieusement `nan` ou un pruning non certifiable.
 
-Le stress `HSCALE={10^-9,…,10^9}` garde zéro violation dans le chemin FP32 du laboratoire. En revanche, la vérification auxiliaire mixte FP64 signale `bound_viol_f64={545,12561,29152}` pour `hscale={10^3,10^6,10^9}` : le terme boule peut perdre de la marge par annulation/arrondi à très grande échelle. Il faut utiliser des bounds outward-rounded ou des échelles normalisées si l’outil doit accepter des coefficients arbitraires.
+- `BETA=0`, `BETA=nan`, `BETA=abc` : rejet explicite ;
+- `BETA<0` : rejet explicite ;
+- `DP<0` ou `DC<0` : rejet explicite ;
+- `DP=DC=1e30` : accepté, mais ouvre tout et sert d’ablation de performance.
 
-## 10. Sanitizers et reproductibilité
+Le stress `HSCALE={10^-9,…,10^9}` garde zéro violation dans le chemin FP32 du laboratoire. La vérification auxiliaire mixte FP64 signale toutefois des écarts à très grande échelle : des bounds outward-rounded ou une normalisation des coefficients seront nécessaires pour une certification flottante générale.
 
-Le build original avec `-fsanitize=address,undefined` a terminé sans rapport ASan/UBSan sur le baseline. Le laboratoire sanitizer (NQ=12, beta=2, beta=0, HMODE=zero) a également terminé sans rapport. Cela ne remplace pas une preuve, mais aucun dépassement/UB n’a été observé dans les cas exercés.
+## 11. Sanitizers et reproductibilité
 
-Le mode `run.sh` était `100644` et échouait directement avec exit 126 ; il a été rendu exécutable et `./run.sh` fonctionne maintenant. Le script d’expériences conserve le correctif modulo `2^64` pour garantir de vraies graines distinctes.
+Le build original avec `-fsanitize=address,undefined` a terminé sans rapport ASan/UBSan sur le baseline. Le laboratoire sanitizer couvre également les petits cas dégénérés. Cela ne remplace pas une preuve, mais aucun dépassement/UB n’a été observé dans les cas exercés.
 
-## 11. Ce que je recommande
+Le mode `run.sh` est exécutable et `./run.sh` fonctionne. Le script d’expériences conserve le correctif modulo `2^64` pour garantir de vraies graines distinctes.
+
+## 12. Ce que je recommande
 
 ### Si le but est ce modèle diagonal précis
 
-1. Supprimer l’énumération de `K`, l’index et les `2^20` scores pour le chemin de production ; calculer `arg`, `E_gs`, `F`, `<E>`, `S` directement en `O(NQ)`.
+1. Utiliser `ALGORITHM=exact` pour ce modèle : le chemin O(NQ) évite l’index et reste exact.
 2. Garder `tools/oracle.py` comme oracle de non-régression.
-3. Ajouter une validation stricte : `isfinite(beta)`, `beta>0` pour la thermodynamique, `DP>=0`, `DC>=0`, tailles qui divisent `N_TOK`, et message d’erreur avec exit non nul.
-4. Si l’index est conservé pour des requêtes multiples, le construire une seule fois et réutiliser `K`/les blocs ; documenter le coût amorti plutôt que le coût d’un lancement unique.
+3. Réutiliser le chemin `ALGORITHM=xpv4` pour les benchmarks et les modèles futurs non factorisables.
+4. Si l’index est conservé pour plusieurs requêtes, le construire une seule fois et réutiliser `K`/les blocs ; documenter le coût amorti plutôt que le coût d’un lancement unique.
 
 ### Si le but est une vraie démo XPv4 générique
 
@@ -203,13 +227,16 @@ Le mode `run.sh` était `100644` et échouait directement avec exit 126 ; il a �
 3. Séparer les modes `GROUND_CERTIFIED`, `THERMO_APPROX` et `THERMO_CERTIFIED`; ne pas mélanger hit exact et approximation Gibbs dans un même chiffre.
 4. Calculer le box bound directement pour cette hiérarchie ; supprimer le ball bound redondant ou le garder comme test de cohérence numérique clairement identifié.
 
-## 12. Fichiers produits
+## 13. Fichiers produits
 
 - `tools/oracle.py` : oracle analytique indépendant ;
 - `experiments/xp_lab.c` : build instrumenté et paramétrable ;
 - `tools/run_experiments.py` : matrice reproductible ;
+- `tools/run_targeted.py` : reproduction des cas limites ciblés ;
 - `tools/analyze_results.py` : génération de ce rapport, du résumé JSON et du SVG ;
-- `results/all.jsonl` : 250 exécutions ; `results/*.csv` : extractions par campagne ;
+- `tests/test_project.py` : smoke tests de contrat ; `.github/workflows/ci.yml` : CI build/sanitize/oracle ;
+- `results/all.jsonl` : 255 exécutions ; `results/*.csv` : extractions par campagne ;
+- `results/breakthrough.csv` : mesures du chemin exact sans index ;
 - `results/plots.svg` : graphiques sans dépendance NumPy/Matplotlib ;
 - `results/analysis.html` : version navigable du résumé ;
 - `results/targeted_beta.jsonl` et `results/targeted_negative.jsonl` : cas limites ciblés.
@@ -217,9 +244,12 @@ Le mode `run.sh` était `100644` et échouait directement avec exit 126 ; il a �
 Commandes minimales de reproduction :
 
 ```bash
-python3 tools/oracle.py --check-bounds
+python3 tools/oracle.py --check-bounds --full-bounds
 make clean && make
+make check
 ./run.sh
-python3 tools/run_experiments.py --group baseline beta margins
+ALGORITHM=exact ./xp_quantum_d128
+python3 tools/run_experiments.py --group baseline beta margins breakthrough
+python3 tools/run_targeted.py
 python3 tools/analyze_results.py
 ```

@@ -77,6 +77,12 @@ ORIG_RE = re.compile(
     r"dF=([-\d.e+]+|-?nan|-?inf) dE=([-\d.e+]+|-?nan|-?inf) dS=([-\d.e+]+|-?nan|-?inf) \| "
     r"chunks (\d+)/(\d+) \(([\d.]+)%\) \| bounds (\d+) viol")
 
+EXACT_RE = re.compile(
+    r"Algorithm: analytic-exact.*\n"
+    r"Exact: arg=(\d+) E_gs=([-+\d.eE]+) \| F=([-+\d.eE]+) "
+    r"<E>=([-+\d.eE]+) S=([-+\d.eE]+) \| exact_ms=([\d.]+) \| "
+    r"seed=0x([0-9A-Fa-f]+)")
+
 
 def num(x):
     try:
@@ -105,6 +111,25 @@ def run_orig(binary, env, group, label, timeout=300):
             "dF_mf": num(g[14]), "dE_mf": num(g[15]), "dS_mf": num(g[16]),
             "chunks_open": int(g[17]), "N_CHUNKS": int(g[18]),
             "chunk_pct": num(g[19]), "bound_viol": int(g[20])})
+    return rec
+
+
+def run_exact(binary, env, group, label, timeout=60):
+    e = os.environ.copy()
+    e.update({k: str(v) for k, v in env.items()})
+    e["ALGORITHM"] = "exact"
+    t = time.time()
+    r = sh([str(binary), "--exact"], env=e, timeout=timeout)
+    m = EXACT_RE.search(r.stdout)
+    rec = {"_group": group, "_label": label, "_kind": "exact",
+           "_rc": r.returncode, "_wall_s": round(time.time() - t, 6),
+           "_stdout": r.stdout.strip(), "_stderr": r.stderr.strip()[:2000]}
+    if m:
+        g = m.groups()
+        rec.update({"exact_arg": int(g[0]), "exact_E_gs": num(g[1]),
+                    "F_exact": num(g[2]), "E_exact": num(g[3]),
+                    "S_exact": num(g[4]), "exact_ms": num(g[5]),
+                    "seed": int(g[6], 16), "beta": num(env.get("BETA", 2))})
     return rec
 
 
@@ -327,6 +352,20 @@ def group_edge(fout):
     return recs
 
 
+def group_breakthrough(fout):
+    orig = compile_variant("xp_orig", ORIG_SRC, ORIG_FLAGS, clean=True)
+    cases = [("default", {}), ("seed=1", {"SEED": 1}),
+             ("seed=2 beta=0.5", {"SEED": 2, "BETA": 0.5}),
+             ("seed=3 beta=10", {"SEED": 3, "BETA": 10}),
+             ("seed=max", {"SEED": "0xffffffffffffffff"})]
+    recs = [run_exact(orig, env, "breakthrough", label) for label, env in cases]
+    append(recs, fout)
+    csv_group(recs, "breakthrough", ["_label", "seed", "beta", "exact_arg",
+                                     "exact_E_gs", "F_exact", "E_exact",
+                                     "S_exact", "exact_ms", "_wall_s", "_rc"])
+    return recs
+
+
 def group_sanitize(fout):
     recs = []
     b = compile_variant("xp_lab_asan", LAB_SRC,
@@ -358,6 +397,7 @@ GROUPS = {
     "scaling": group_scaling,
     "compiler": group_compiler,
     "edge": group_edge,
+    "breakthrough": group_breakthrough,
     "sanitize": group_sanitize,
 }
 
