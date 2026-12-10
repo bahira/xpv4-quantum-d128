@@ -68,8 +68,10 @@ BETA=5 ./xp_quantum_d128
 ```
 
 or `./run.sh` / `make run`. The full French audit and reproducible experiment
-matrix are in [`ANALYSIS_FR.md`](ANALYSIS_FR.md), with raw JSONL/CSV/SVG
-artifacts under `results/`.
+matrix are in [`ANALYSIS_FR.md`](ANALYSIS_FR.md). The practical use-case
+catalogue is in [`USE_CASES_FR.md`](USE_CASES_FR.md) (with a visual version in
+[`USE_CASES_FR.html`](USE_CASES_FR.html)); raw JSONL/CSV/SVG artifacts are under
+`results/`.
 
 ## License
 
