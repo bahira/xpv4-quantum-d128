@@ -1,0 +1,11 @@
+{
+  "name": "xpv4-quantum-d128",
+  "owner": "bahira",
+  "visibility": "public",
+  "role": "20-qubit hypercube dual-bound page/chunk pruning engine and O(NQ) exact analytical ground-state solver",
+  "test_cmd": "make && ./xp_quantum_d128 --exact",
+  "public_urls": {
+    "github_pages": "https://bahira.github.io/xpv4-quantum-d128/"
+  },
+  "key_files": ["include/xp_index.h", "experiments/xp_lab.c", "ANALYSIS_FR.md", "Makefile"]
+}
