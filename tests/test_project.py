@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "xp_quantum_d128"
 MULTI = ROOT / "build" / "multiqueue_bench"
 ISING = ROOT / "build" / "ising_lab"
+ISING_ZM = ROOT / "build" / "ising_zero_mat"
 INDEX_TEST = ROOT / "build" / "test_index"
 
 
@@ -134,6 +135,39 @@ def test_ising():
                f"invalid Ising input accepted: {env_delta}")
 
 
+def test_ising_zero_mat():
+    expect(ISING_ZM.exists(), "ising_zero_mat benchmark was not built")
+    for mode, eps in (("random", "0.01"), ("decoupled", "0.01"),
+                      ("ferro", "0.05"), ("zero", "0.05")):
+        env = os.environ.copy()
+        for key in ("HMODE", "BETA", "EPS", "MAX_NODES", "VERIFY", "SEED"):
+            env.pop(key, None)
+        env.update({"HMODE": mode, "EPS": eps, "VERIFY": "1"})
+        p = subprocess.run([str(ISING_ZM)], cwd=ROOT, env=env, text=True,
+                           capture_output=True, timeout=120)
+        expect(p.returncode == 0,
+               f"ising_zero_mat failed for {mode}:\n" + p.stderr)
+        data = json.loads(p.stdout)
+        expect(data["hit"] == 1 and data["ground_certified"] == 1 and
+               data["bound_viol"] == 0,
+               f"ising_zero_mat ground-state failure for {mode}")
+        expect(data["bracket_ok"] == 1 and data["thermo_certified"] == 1 and
+               data["bracket_width"] >= 0,
+               f"ising_zero_mat thermo bracket invalid for {mode}")
+        if mode in ("random", "decoupled"):
+            expect(data["target_met"] == 1 and data["bracket_width"] <= float(eps),
+                   f"ising_zero_mat did not meet EPS={eps} for {mode}")
+    for env_delta, word in (({"BETA": "0"}, "beta"),
+                            ({"EPS": "0"}, "EPS"),
+                            ({"HMODE": "invalid"}, "HMODE")):
+        env = os.environ.copy()
+        env.update(env_delta)
+        p = subprocess.run([str(ISING_ZM)], cwd=ROOT, env=env, text=True,
+                           capture_output=True, timeout=120)
+        expect(p.returncode != 0 and word in p.stderr,
+               f"invalid ising_zero_mat input accepted: {env_delta}")
+
+
 def test_cli():
     p = run(["--help"])
     expect(p.returncode == 0 and "ALGORITHM=xpv4|exact" in p.stdout,
@@ -168,6 +202,7 @@ def main():
     test_index_contract()
     test_reusable_index()
     test_ising()
+    test_ising_zero_mat()
     test_cli()
     test_invalid_inputs()
     print("project tests: PASS")

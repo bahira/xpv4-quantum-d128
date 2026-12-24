@@ -12,7 +12,7 @@ CPPFLAGS ?=
 LDFLAGS  ?=
 LDLIBS   ?= -lm
 
-.PHONY: all run check sanitize lab multiquery ising dashboard experiments clean help
+.PHONY: all run check sanitize lab multiquery ising ising-zeromat dashboard experiments clean help
 
 all: $(TARGET)
 
@@ -22,7 +22,7 @@ $(TARGET): xp_quantum_d128.c
 run: $(TARGET)
 	./$(TARGET)
 
-check: $(TARGET) $(BUILD)/multiqueue_bench $(BUILD)/ising_lab $(BUILD)/test_index
+check: $(TARGET) $(BUILD)/multiqueue_bench $(BUILD)/ising_lab $(BUILD)/ising_zero_mat $(BUILD)/test_index
 	python3 tests/test_project.py
 
 $(BUILD)/test_index: tests/test_index.c $(BUILD)/xp_index.o include/xp_index.h
@@ -51,6 +51,21 @@ ising: $(BUILD)/ising_lab
 	@VERIFY=1 $(BUILD)/ising_lab > results/ising_single.json
 	@cat results/ising_single.json
 
+$(BUILD)/ising_zero_mat: experiments/ising_zero_mat.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Werror -DNQ=20 $< -o $@ $(LDFLAGS) $(LDLIBS)
+
+$(BUILD)/ising_zero_mat_24: experiments/ising_zero_mat.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Werror -DNQ=24 $< -o $@ $(LDFLAGS) $(LDLIBS)
+
+ising-zeromat: $(BUILD)/ising_zero_mat $(BUILD)/ising_zero_mat_24
+	@mkdir -p results
+	@printf '{"nq20":%s,"nq24":%s}\n' \
+	  "$$(VERIFY=1 EPS=0.01 $(BUILD)/ising_zero_mat)" \
+	  "$$(VERIFY=0 EPS=0.05 $(BUILD)/ising_zero_mat_24)" > results/ising_zeromat.json
+	@cat results/ising_zeromat.json
+
 dashboard: results/summary.json results/ising.jsonl results/multiquery.json
 	python3 tools/build_dashboard.py
 
@@ -61,11 +76,12 @@ $(BUILD)/xp_lab: experiments/xp_lab.c
 lab: $(BUILD)/xp_lab
 	VERIFY=1 NOBRUTE=0 ./$(BUILD)/xp_lab
 
-sanitize: $(BUILD)/xp_quantum_d128_asan $(BUILD)/test_index_asan $(BUILD)/ising_lab_asan
+sanitize: $(BUILD)/xp_quantum_d128_asan $(BUILD)/test_index_asan $(BUILD)/ising_lab_asan $(BUILD)/ising_zero_mat_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ALGORITHM=exact $(BUILD)/xp_quantum_d128_asan --exact
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(BUILD)/xp_quantum_d128_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(BUILD)/test_index_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 VERIFY=1 $(BUILD)/ising_lab_asan
+	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 VERIFY=1 EPS=0.01 $(BUILD)/ising_zero_mat_asan
 
 $(BUILD)/xp_quantum_d128_asan: xp_quantum_d128.c
 	@mkdir -p $(BUILD)
@@ -82,6 +98,10 @@ $(BUILD)/test_index_asan: tests/test_index.c $(BUILD)/xp_index_asan.o include/xp
 $(BUILD)/ising_lab_asan: experiments/ising_lab.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CPPFLAGS) -DNQ=12 -O1 -g -Wall -Wextra -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer $< -o $@ $(LDFLAGS) $(LDLIBS)
+
+$(BUILD)/ising_zero_mat_asan: experiments/ising_zero_mat.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) -DNQ=14 -O1 -g -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer $< -o $@ $(LDFLAGS) $(LDLIBS)
 
 experiments: $(BUILD)/xp_lab $(BUILD)/multiqueue_bench $(BUILD)/ising_lab
 	python3 tools/run_experiments.py --group baseline beta margins
@@ -100,7 +120,8 @@ help:
 	  'make lab          build and run the instrumented laboratory build' \
 	  'make multiquery   benchmark the reusable multi-query index' \
 	  'make ising        run the non-separable Ising benchmark' \
-	  'make dashboard    build the local V2 HTML dashboard' \
+	  'make ising-zeromat run zero-materialization Ising B&B + THERMO_CERTIFIED(eps)' \
+	  'make dashboard    build the local V2/V3 HTML dashboard and docs/index.html' \
 	  'make experiments  run a compact experiment matrix and regenerate reports'
 
 clean:
