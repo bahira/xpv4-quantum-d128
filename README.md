@@ -63,6 +63,16 @@ make dashboard      # regenerates results/dashboard.html + docs/index.html (GitH
 - **Structure-dependent pruning:** On degenerate or flat models (`HMODE=ferro` / `HMODE=zero`, `NQ=20`), `ising_zero_mat` prunes `0.00%–0.10%` of the tree (`~335–342 ms` vs `~710 ms` brute force, `~2.1×` — still exact and certified).
 - **Synthetic scope:** Results on synthetic Ising instances do not claim universal optimization speedup or general quantum simulation advantage. Full audit in [`ANALYSIS_FR.md`](ANALYSIS_FR.md).
 
+## DGX Spark CUDA (`HYBRID-C2C-QUANTUM-36` on `GB10 sm_121`)
+
+Zero-dependency Grace↔Blackwell `cudaMallocManaged` hybrid Branch-and-Bound Ising solver (`cuda/hybrid_c2c_quantum.cu`, 1 block/frontier node down to `SWEEP_REM=10`, brute-force exact check on `NQ=16` + benchmarks `NQ=24` and `NQ=28`):
+
+```bash
+git pull && bash cuda/dgx_spark_bench.sh
+```
+
+CI compiles with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_80`, `sm_90`, and PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
+
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
 | Option | Use Case | Terms |
