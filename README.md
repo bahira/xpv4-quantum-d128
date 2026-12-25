@@ -22,6 +22,7 @@ Pure portable C11 (`-lm` only, zero architecture-specific intrinsics, verified o
 | **2. V2 Reusable C11 Index** | [`include/xp_index.h`](include/xp_index.h), [`src/xp_index.c`](src/xp_index.c) | Immutable build-once, query-many index measuring build/query/amortized costs separately |
 | **3. V2 Non-Separable Ising** | [`experiments/ising_lab.c`](experiments/ising_lab.c) | Pair couplings `J_ij` (non-factorizable) with admissible interval bounds & thermodynamic brackets |
 | **4. V3 Zero-Materialization B&B** | [`experiments/ising_zero_mat.c`](experiments/ising_zero_mat.c) | **`O(NQ)` RAM** DFS ground-state search (`GROUND_CERTIFIED`) + max-heap Edmundson-Madansky **`THERMO_CERTIFIED(ε)`** free-energy refinement |
+| **5. `J-52` `SHARP-P` Exact DOS** | [`experiments/sharp_p_dos.c`](experiments/sharp_p_dos.c) | Row-chunked exact integer histogram `g(E)` (`E_q = 4E`, `O(2^nA + E_range)` RAM) → `Z(β)`, `F`, `<E>`, `S`, `Cv`, `Ω_GS` in one pass |
 
 ## Measured Results
 
@@ -49,11 +50,12 @@ For the separable diagonal Hamiltonian $H = \sum_i h_i Z_i$, `--exact` solves `a
 ## Quickstart
 
 ```bash
-make check          # oracle, XPv4 baseline, --exact, xp_index, ising_lab, ising_zero_mat (all 4 modes + invalid inputs)
-make sanitize       # ASan + UBSan (detect_leaks=1, halt_on_error=1) across all 4 binaries
+make check          # oracle, XPv4 baseline, --exact, xp_index, ising_lab, ising_zero_mat (all 4 modes + invalid inputs), sharp_p_dos
+make sanitize       # ASan + UBSan (detect_leaks=1, halt_on_error=1) across all 5 binaries
 make multiquery     # writes results/multiquery.json
 make ising          # writes results/ising_single.json
 make ising-zeromat  # writes results/ising_zeromat.json (NQ=20 verified + NQ=24 zero-mat)
+make sharp-p        # writes results/sharp_p_dos.json (NHALF=10, 2^20 states, VERIFY=1)
 make dashboard      # regenerates results/dashboard.html + docs/index.html (GitHub Pages)
 ```
 

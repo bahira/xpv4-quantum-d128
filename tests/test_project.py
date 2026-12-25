@@ -20,6 +20,7 @@ BIN = ROOT / "xp_quantum_d128"
 MULTI = ROOT / "build" / "multiqueue_bench"
 ISING = ROOT / "build" / "ising_lab"
 ISING_ZM = ROOT / "build" / "ising_zero_mat"
+SHARP_P = ROOT / "build" / "sharp_p_dos"
 INDEX_TEST = ROOT / "build" / "test_index"
 
 
@@ -193,6 +194,32 @@ def test_invalid_inputs():
         expect(word in p.stderr, f"error did not mention {word}: {p.stderr}")
 
 
+def test_sharp_p_dos():
+    expect(SHARP_P.exists(), "sharp_p_dos benchmark was not built")
+    env = os.environ.copy()
+    for key in ("NHALF", "D_CUT", "SEED", "VERIFY"):
+        env.pop(key, None)
+    env.update({"NHALF": "9", "VERIFY": "1"})
+    p = subprocess.run([str(SHARP_P)], cwd=ROOT, env=env, text=True,
+                       capture_output=True, timeout=120)
+    expect(p.returncode == 0, f"sharp_p_dos failed:\n{p.stderr}")
+    data = json.loads(p.stdout)
+    expect(data["n_qubits"] == 18, "sharp_p_dos n_qubits mismatch")
+    expect(data["total_states"] == (1 << 18), "sharp_p_dos total_states mismatch")
+    expect(data["thermo_ok"] == 1 and data["verified"] == 1,
+           f"sharp_p_dos verification failed: {data}")
+    expect(data["z_rel_diff"] < 1e-12, f"sharp_p_dos z_rel_diff too high: {data['z_rel_diff']}")
+    expect(data["S_beta0_err"] < 1e-12, f"sharp_p_dos S_beta0_err too high: {data['S_beta0_err']}")
+    expect(data["omega_gs"] >= 1, "sharp_p_dos omega_gs must be >= 1")
+
+    bad_env = os.environ.copy()
+    bad_env["NHALF"] = "99"
+    p_bad = subprocess.run([str(SHARP_P)], cwd=ROOT, env=bad_env, text=True,
+                           capture_output=True, timeout=120)
+    expect(p_bad.returncode != 0 and "NHALF" in p_bad.stderr,
+           f"invalid NHALF accepted: {p_bad.stderr}")
+
+
 def main():
     if not BIN.exists():
         raise SystemExit("build first: make")
@@ -203,6 +230,7 @@ def main():
     test_reusable_index()
     test_ising()
     test_ising_zero_mat()
+    test_sharp_p_dos()
     test_cli()
     test_invalid_inputs()
     print("project tests: PASS")

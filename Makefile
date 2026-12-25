@@ -12,7 +12,7 @@ CPPFLAGS ?=
 LDFLAGS  ?=
 LDLIBS   ?= -lm
 
-.PHONY: all run check sanitize lab multiquery ising ising-zeromat dashboard experiments clean help
+.PHONY: all run check sanitize lab multiquery ising ising-zeromat sharp-p dashboard experiments clean help
 
 all: $(TARGET)
 
@@ -22,7 +22,7 @@ $(TARGET): xp_quantum_d128.c
 run: $(TARGET)
 	./$(TARGET)
 
-check: $(TARGET) $(BUILD)/multiqueue_bench $(BUILD)/ising_lab $(BUILD)/ising_zero_mat $(BUILD)/test_index
+check: $(TARGET) $(BUILD)/multiqueue_bench $(BUILD)/ising_lab $(BUILD)/ising_zero_mat $(BUILD)/sharp_p_dos $(BUILD)/test_index
 	python3 tests/test_project.py
 
 $(BUILD)/test_index: tests/test_index.c $(BUILD)/xp_index.o include/xp_index.h
@@ -66,6 +66,15 @@ ising-zeromat: $(BUILD)/ising_zero_mat $(BUILD)/ising_zero_mat_24
 	  "$$(VERIFY=0 EPS=0.05 $(BUILD)/ising_zero_mat_24)" > results/ising_zeromat.json
 	@cat results/ising_zeromat.json
 
+$(BUILD)/sharp_p_dos: experiments/sharp_p_dos.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Werror $< -o $@ $(LDFLAGS) $(LDLIBS)
+
+sharp-p: $(BUILD)/sharp_p_dos
+	@mkdir -p results
+	@NHALF=10 VERIFY=1 $(BUILD)/sharp_p_dos > results/sharp_p_dos.json
+	@cat results/sharp_p_dos.json
+
 dashboard: results/summary.json results/ising.jsonl results/multiquery.json
 	python3 tools/build_dashboard.py
 
@@ -76,12 +85,13 @@ $(BUILD)/xp_lab: experiments/xp_lab.c
 lab: $(BUILD)/xp_lab
 	VERIFY=1 NOBRUTE=0 ./$(BUILD)/xp_lab
 
-sanitize: $(BUILD)/xp_quantum_d128_asan $(BUILD)/test_index_asan $(BUILD)/ising_lab_asan $(BUILD)/ising_zero_mat_asan
+sanitize: $(BUILD)/xp_quantum_d128_asan $(BUILD)/test_index_asan $(BUILD)/ising_lab_asan $(BUILD)/ising_zero_mat_asan $(BUILD)/sharp_p_dos_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ALGORITHM=exact $(BUILD)/xp_quantum_d128_asan --exact
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(BUILD)/xp_quantum_d128_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(BUILD)/test_index_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 VERIFY=1 $(BUILD)/ising_lab_asan
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 VERIFY=1 EPS=0.01 $(BUILD)/ising_zero_mat_asan
+	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 NHALF=8 VERIFY=1 $(BUILD)/sharp_p_dos_asan
 
 $(BUILD)/xp_quantum_d128_asan: xp_quantum_d128.c
 	@mkdir -p $(BUILD)
@@ -103,6 +113,10 @@ $(BUILD)/ising_zero_mat_asan: experiments/ising_zero_mat.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CPPFLAGS) -DNQ=14 -O1 -g -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer $< -o $@ $(LDFLAGS) $(LDLIBS)
 
+$(BUILD)/sharp_p_dos_asan: experiments/sharp_p_dos.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) -O1 -g -Wall -Wextra -Werror -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer $< -o $@ $(LDFLAGS) $(LDLIBS)
+
 experiments: $(BUILD)/xp_lab $(BUILD)/multiqueue_bench $(BUILD)/ising_lab
 	python3 tools/run_experiments.py --group baseline beta margins
 	python3 tools/run_targeted.py
@@ -121,6 +135,7 @@ help:
 	  'make multiquery   benchmark the reusable multi-query index' \
 	  'make ising        run the non-separable Ising benchmark' \
 	  'make ising-zeromat run zero-materialization Ising B&B + THERMO_CERTIFIED(eps)' \
+	  'make sharp-p      run J-52 SHARP-P exact spin-glass DOS solver (NHALF=10, VERIFY=1)' \
 	  'make dashboard    build the local V2/V3 HTML dashboard and docs/index.html' \
 	  'make experiments  run a compact experiment matrix and regenerate reports'
 

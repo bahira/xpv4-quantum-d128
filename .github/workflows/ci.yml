@@ -21,6 +21,8 @@ jobs:
         run: make ising
       - name: Run zero-materialization Ising B&B + THERMO_CERTIFIED(eps) benchmark
         run: make ising-zeromat
+      - name: Run J-52 SHARP-P exact spin-glass DOS solver
+        run: make sharp-p
       - name: Run the compact Ising campaign and regenerate reports + Pages dashboard
         run: |
           python3 tools/run_ising_experiments.py --quick
@@ -48,3 +50,4 @@ jobs:
           make multiquery CFLAGS="-O3 -mcpu=native -Wall -Wextra"
           make ising CFLAGS="-O3 -mcpu=native -Wall -Wextra"
           make ising-zeromat CFLAGS="-O3 -mcpu=native -Wall -Wextra"
+          make sharp-p CFLAGS="-O3 -mcpu=native -Wall -Wextra"
