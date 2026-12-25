@@ -6,7 +6,7 @@
 [![Shift-Left Gate](https://github.com/bahira/xpv4-quantum-d128/actions/workflows/shift-left.yml/badge.svg)](https://github.com/bahira/xpv4-quantum-d128/actions/workflows/shift-left.yml)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20Dashboard-1f6feb?logo=github)](https://bahira.github.io/xpv4-quantum-d128/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25120896.svg)](https://doi.org/10.5281/zenodo.25120896)
-[![License](https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-1f6feb.svg)](LICENSE-COMMERCIAL.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **[Live Dashboard](https://bahira.github.io/xpv4-quantum-d128/)** · **[Analysis Audit (`ANALYSIS_FR.md`)](ANALYSIS_FR.md)** · **[Use Cases (`USE_CASES_FR.md`)](USE_CASES_FR.md)** · **[Commercial License](LICENSE-COMMERCIAL.md)**
 
@@ -73,11 +73,11 @@ git pull && bash cuda/dgx_spark_bench.sh
 
 CI compiles with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_80`, `sm_90`, and PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
 
-## Dual Licensing (`AGPL-3.0-only` / Commercial)
+## Licensing (`MIT`) & Optional Commercial Services
 
 | Option | Use Case | Terms |
 | :--- | :--- | :--- |
-| **Open Source (`AGPL-3.0-only`)** | Academic research, evaluation, AGPLv3-compatible open-source | Free under full GNU AGPLv3 (incl. §13 network disclosure) — see [`LICENSE`](LICENSE) |
-| **Commercial License** | Closed-source products, proprietary quantum/HPC/AI/optimization solvers, SaaS | Express Audit `€99` · Startup `$499/yr` · Growth `$2,490/yr` · Enterprise/Big Tech custom from `$9,900/yr` — see [`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md) |
+| **Open Source (`MIT`)** | Research, evaluation, open-source, proprietary, and SaaS | Free and permissive under the **MIT License** — see [`LICENSE`](LICENSE) |
+| **Commercial Services (optional)** | Bespoke solver integration, audits, and SLA support | Express Audit `€99` or custom agreement — see [`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md) |
 
 Contact: **`romain@levier-ia.fr`** · Portal: **[ko-fi.com/bahira](https://ko-fi.com/bahira)**

@@ -58,7 +58,7 @@ small,footer {{ color:var(--muted) }} code {{ background:var(--paper); padding:2
   <a href="plots.svg">Graphiques SVG</a>
   <a href="USE_CASES_FR.html">Cas d'usage</a>
   <a href="https://github.com/bahira/xpv4-quantum-d128">GitHub</a>
-  <a href="https://github.com/bahira/xpv4-quantum-d128/blob/main/LICENSE-COMMERCIAL.md">Dual-License (AGPL-3.0 / Commercial)</a>
+  <a href="https://github.com/bahira/xpv4-quantum-d128/blob/main/LICENSE">License: MIT</a>
 </nav>
 <section class="grid" id="cards"></section>
 <h2>Positionnement expérimental</h2>
@@ -71,7 +71,7 @@ small,footer {{ color:var(--muted) }} code {{ background:var(--paper); padding:2
 <h2>Courbes Ising V2 (<code>ising_lab.c</code>)</h2><div class="charts"><div class="panel"><canvas id="time"></canvas><small>Brute force et requête XPv4 selon NQ (construction exclue de la requête).</small></div><div class="panel"><canvas id="prune"></canvas><small>Chunks ouverts et largeur du bracket thermodynamique.</small></div></div>
 <h2>Scaling Ising V2</h2><div class="panel"><table id="ising-table"><thead><tr><th>Cas</th><th>NQ</th><th>Build ms</th><th>Brute ms</th><th>XPv4 ms</th><th>Build+XPv4</th><th>Chunks ouverts</th><th>Bracket</th><th>Cert.</th></tr></thead><tbody></tbody></table></div>
 <h2>Index réutilisable</h2><div class="panel"><table id="multi-table"><thead><tr><th>Mesure</th><th>Valeur</th><th>Interprétation</th></tr></thead><tbody></tbody></table></div>
-<footer style="margin-top:24px">Sources : <a href="https://github.com/bahira/xpv4-quantum-d128/blob/main/ANALYSIS_FR.md">ANALYSIS_FR.md</a>, <a href="summary.json">summary.json</a>, <a href="ising.jsonl">ising.jsonl</a>, <a href="multiquery.json">multiquery.json</a>, <a href="ising_zeromat.json">ising_zeromat.json</a>. Dual-license <code>AGPL-3.0-only</code> / Commercial (<a href="mailto:romain@levier-ia.fr">romain@levier-ia.fr</a>). Généré par <code>python3 tools/build_dashboard.py</code>.</footer>
+<footer style="margin-top:24px">Sources : <a href="https://github.com/bahira/xpv4-quantum-d128/blob/main/ANALYSIS_FR.md">ANALYSIS_FR.md</a>, <a href="summary.json">summary.json</a>, <a href="ising.jsonl">ising.jsonl</a>, <a href="multiquery.json">multiquery.json</a>, <a href="ising_zeromat.json">ising_zeromat.json</a>. License: <code>MIT</code> · Optional commercial support (<a href="mailto:romain@levier-ia.fr">romain@levier-ia.fr</a>). Généré par <code>python3 tools/build_dashboard.py</code>.</footer>
 </main>
 <script>
 const DATA = {payload};
