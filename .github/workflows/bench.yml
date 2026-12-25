@@ -1,0 +1,26 @@
+name: bench
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run xpv4-quantum-d128 CI benchmark
+        run: |
+          python3 tools/bench_ci.py --out xpv4-quantum-bench.json --markdown bench-summary.md
+          cat bench-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xpv4-quantum-bench
+          path: xpv4-quantum-bench.json
